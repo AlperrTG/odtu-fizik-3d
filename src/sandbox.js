@@ -31,10 +31,10 @@ export function createPhysicsLab({T,scene,level,vfx,playAudio,onToast}){
   phys.tornadoOn=!phys.tornadoOn
   tornGrp.visible=phys.tornadoOn
   if(phys.tornadoOn){
-   onToast?.('🌪 KAMPÜS HORTUMU AKTİF! UÇAĞI VE ARAÇLARI İÇİNE ÇEKER!',true,2.8)
+   onToast?.('Kampüs hortumu aktif · Uçağı ve araçları çeker',true,2.6)
    playAudio?.('boom')
   }else{
-   onToast?.('HORTUM DAĞILDI',false,1.6)
+   onToast?.('Hortum dağıldı',false,1.5)
   }
   return phys.tornadoOn
  }

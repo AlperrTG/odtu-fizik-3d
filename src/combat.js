@@ -11,10 +11,20 @@ export const WEAPONS=[
  {id:'orbital',name:'İyon Lazeri',short:'İyon',cd:3.6,color:'#42f5ff',ccip:true,maxAmmo:2}
 ]
 
+export const CAMPAIGN_MISSIONS=[
+ {id:'free',title:'Serbest Devriye',kind:'Serbest',cost:0,reward:0,desc:'Dalga bazlı klasik kampüs çatışması ve dönüşümlü yan hedefler.',spawn:[-4,92,0.34]},
+ {id:'sadi',title:"Sadi Hoca'yı Koru",kind:'Savunma',cost:0,reward:750,desc:"P1 Amfi'de ders sürüyor. Dersi bölmeye gelen 6 haydut İHA'yı amfi düşmeden indir.",spawn:[-42,58,0]},
+ {id:'math119',title:"MATH 119'un İntikamı",kind:'Taarruz',cost:0,reward:850,desc:'Matematik Bölümü çatısındaki 3 kalkan kulesini indir ve binayı çökert.',spawn:[4,-6,0]},
+ {id:'lib_winter',title:'Kütüphane Nöbeti',kind:'Savunma · Kış',cost:400,reward:1000,desc:"Kar fırtınasında 24/7 açık Kütüphane'ye yönelen 4 avcı ve 2 konvoyu durdur.",spawn:[74,-18,0]},
+ {id:'ring_escort',title:'08:40 Ring Eskortu',kind:'Zamanlı',cost:600,reward:1100,desc:'95 saniye içinde 3 konvoy ve 4 barikatı temizleyip Ring hattını aç.',spawn:[-4,74,0]},
+ {id:'mm_boss',title:'MM Kulesi: Final',kind:'Boss',cost:850,reward:1500,desc:'MM Kulesi üzerindeki zırhlı taarruz helikopterini ve 2 eskort avcıyı düşür.',spawn:[58,136,Math.PI]}
+]
+
 export function createCombatSystem({
  T,scene,level,airBoxes,airPolys,hitBuilding,vfx,treeSpots,
  playAudio,getPlaneState,damagePlane,healPlane,addShake,
- onToast,onStateChange,onCineDrop,onCineImpact,onBlastCars,onPullCars,onBlastTopples,getPhysics,onEarnPoints
+ onToast,onStateChange,onCineDrop,onCineImpact,onBlastCars,onPullCars,onBlastTopples,getPhysics,onEarnPoints,
+ onCollapseBuilding,onRestoreBuildings,onMissionComplete,onMissionEnv
 }){
  const V=T.Vector3,Q=T.Quaternion,pi=Math.PI,tau=pi*2,clamp=T.MathUtils.clamp
 
@@ -118,18 +128,60 @@ export function createCombatSystem({
  const upgrades={rapidCannon:false,multiLock:false,nanoRepair:false}
  const MISSION_DEFS=[
   {id:'kill2',label:'2 düşman hedefi imha et',goal:2,reward:450},
-  {id:'cryo',label:'Kriyo + Patlayıcı 2× kombo yap',goal:1,reward:550},
+  {id:'cryo',label:'Kriyo + patlayıcı 2× kombo yap',goal:1,reward:550},
   {id:'convoy',label:'Hareketli konvoyu yok et',goal:1,reward:600},
   {id:'collapse',label:'Bir bina kanadını çökert',goal:1,reward:650}
  ]
  let missionIdx=0,missionProg=0
+ let shieldWarnT=0
+ const campaign={
+  id:'free',status:'active',defendHp:100,defendMax:100,defendPos:null,defendZone:'',
+  targetZone:'',spawned:0,totalToSpawn:0,killed:0,timer:0,earnedReward:0,
+  bossCenter:null
+ }
+ // Subtle 3D objective beacon (vertical translucent beam + rotating horizontal ring)
+ const beaconGrp=new T.Group();beaconGrp.visible=false
+ const beaconBeamMat=new T.MeshBasicMaterial({color:0xc8372d,transparent:true,opacity:.13,depthWrite:false,side:T.DoubleSide})
+ const beaconBeam=new T.Mesh(new T.CylinderGeometry(.42,.68,110,14,1,true),beaconBeamMat);beaconBeam.position.y=55;beaconGrp.add(beaconBeam)
+ const beaconRingMat=new T.MeshBasicMaterial({color:0xf0b85a,transparent:true,opacity:.54,side:T.DoubleSide,depthWrite:false})
+ const beaconRing=new T.Mesh(new T.RingGeometry(9.2,10.8,36),beaconRingMat);beaconRing.rotation.x=-pi/2;beaconRing.position.y=1.2;beaconGrp.add(beaconRing)
+ scene.add(beaconGrp)
+ function roofYOf(name,fallback){
+  const ap=airPolys.find(a=>a.name===name)
+  return ap?((ap.origYTop||ap.yTop)+.05):fallback
+ }
+ function winCampaign(){
+  if(campaign.status!=='active'||campaign.id==='free')return
+  const def=CAMPAIGN_MISSIONS.find(m=>m.id===campaign.id)
+  campaign.status='won';campaign.earnedReward=def?.reward||0
+  if(campaign.earnedReward>0){score+=campaign.earnedReward;onEarnPoints?.(campaign.earnedReward)}
+  playAudio?.('fanfare')
+  onMissionComplete?.(campaign.id,campaign.earnedReward)
+  onToast?.('Görev tamamlandı: '+(def?.title||'')+(campaign.earnedReward?' (+'+campaign.earnedReward+' puan)':''),false,3.8)
+  onStateChange?.()
+ }
+ function failCampaign(reason){
+  if(campaign.status!=='active'||campaign.id==='free')return
+  campaign.status='failed'
+  playAudio?.('bigboom')
+  onToast?.('Görev başarısız: '+reason,true,3.8)
+  onStateChange?.()
+ }
+ function damageDefend(amt){
+  if(campaign.status!=='active'||!campaign.defendPos)return
+  campaign.defendHp=Math.max(0,campaign.defendHp-amt)
+  if(campaign.defendHp<=0){
+   failCampaign(campaign.id==='sadi'?'P1 Amfi savunması çöktü':'Kütüphane savunması çöktü')
+  }
+ }
  function advanceMission(evType){
+  if(campaign.id!=='free')return
   const m=MISSION_DEFS[missionIdx%MISSION_DEFS.length]
   if((m.id==='kill2'&&evType==='kill')||(m.id==='cryo'&&evType==='cryo')||(m.id==='convoy'&&evType==='convoy')||(m.id==='collapse'&&evType==='collapse')){
    missionProg++
    if(missionProg>=m.goal){
     score+=m.reward;onEarnPoints?.(m.reward);playAudio?.('fanfare')
-    onToast?.('🎖 GÖREV TAMAMLANDI: '+m.label.toUpperCase()+' (+'+m.reward+')',false,3.2)
+    onToast?.('Görev tamamlandı: '+m.label+' (+'+m.reward+')',false,3.0)
     missionIdx++;missionProg=0
    }
   }
@@ -140,9 +192,9 @@ export function createCombatSystem({
   const gained=Math.round(pts*mult)
   score+=gained
   onEarnPoints?.(gained)
-  if(!upgrades.rapidCannon&&score>=500){upgrades.rapidCannon=true;onToast?.('⬆ YÜKSELTME AÇILDI: ÇİFT NAMLU HIZLI TOP!',false,3.0)}
-  if(!upgrades.multiLock&&score>=1200){upgrades.multiLock=true;onToast?.('⬆ YÜKSELTME AÇILDI: 4\'LÜ ÇOKLU FÜZE SALVOSU!',false,3.0)}
-  if(!upgrades.nanoRepair&&score>=2200){upgrades.nanoRepair=true;onToast?.('⬆ YÜKSELTME AÇILDI: OTOMATİK NANO-ONARIM KALKANI!',false,3.0)}
+  if(!upgrades.rapidCannon&&score>=500){upgrades.rapidCannon=true;onToast?.('Yükseltme açıldı: Hızlı 20mm top',false,2.6)}
+  if(!upgrades.multiLock&&score>=1200){upgrades.multiLock=true;onToast?.('Yükseltme açıldı: Çoklu füze kilidi',false,2.6)}
+  if(!upgrades.nanoRepair&&score>=2200){upgrades.nanoRepair=true;onToast?.('Yükseltme açıldı: Otomatik onarım',false,2.6)}
   if(score>bestScore){bestScore=score;try{localStorage.setItem('odtu_fizik_best',String(bestScore))}catch{}}
  }
  function bumpCombo(){
@@ -157,9 +209,9 @@ export function createCombatSystem({
  let heliBoss=null,wingman=null
  const zoneHP=new Map()
  const convoyPath=[[-21,74],[-21,-40],[-79,-40],[-79,74]]
- function sampleConvoy(u){
-  const n=convoyPath.length,s=((u%1)+1)%1*n,i=Math.floor(s),f=s-i
-  const a=convoyPath[i],b=convoyPath[(i+1)%n]
+ function sampleConvoy(u,path=convoyPath){
+  const n=path.length,s=((u%1)+1)%1*n,i=Math.floor(s),f=s-i
+  const a=path[i],b=path[(i+1)%n]
   return [a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f,Math.atan2(b[0]-a[0],b[1]-a[1])]
  }
  function igniteTrees(pt,sc){
@@ -175,7 +227,7 @@ export function createCombatSystem({
  function toggleWingman(){
   if(wingman){
    scene.remove(wingman.grp);wingman=null
-   onToast?.('KANAT ADAMI ÜSSE DÖNDÜ',false,1.6);onStateChange?.();return false
+   onToast?.('Kanat adamı üsse döndü',false,1.6);onStateChange?.();return false
   }
   const st=getPlaneState()
   const grp=new T.Group()
@@ -192,10 +244,10 @@ export function createCombatSystem({
   grp.position.copy(wp);scene.add(grp)
   wingman={grp,pos:wp,vel:st.fwd.clone().multiplyScalar(25),fireT:.5,smokeT:0}
   playAudio?.('fanfare')
-  onToast?.('✈ ODTÜ KANAT ADAMI FORMASYONA KATILDI!',false,2.4)
+  onToast?.('Kanat adamı formasyona katıldı',false,2.2)
   onStateChange?.();return true
  }
- function spawnConvoyTruck(idx){
+ function spawnConvoyTruck(idx,customPath=null,label=null){
   const grp=new T.Group()
   const hull=new T.Mesh(new T.BoxGeometry(2.3,1.45,5.8),matOlive);hull.position.y=1.18;grp.add(hull)
   const cab=new T.Mesh(new T.BoxGeometry(2.1,1.3,1.9),matMetal);cab.position.set(0,1.75,1.7);grp.add(cab)
@@ -206,9 +258,9 @@ export function createCombatSystem({
   const mk=new T.Sprite(new T.SpriteMaterial({map:vfx.makeGlowTex('rgba(255,155,40,0.9)'),transparent:true,depthWrite:false,opacity:.75}))
   mk.position.y=3.8;mk.scale.set(1.5,1.5,1);grp.add(mk)
   combatGroup.add(grp)
-  convoy.push({name:'Hareketli Konvoy #'+(idx+1),grp,u:idx*.5,pos:new V(),hp:36,maxHp:36,alive:true,pts:320,radius:3.5})
+  convoy.push({name:label||('Hareketli Konvoy #'+(idx+1)),grp,u:(idx*.35)%1,path:customPath||convoyPath,pos:new V(),hp:36,maxHp:36,alive:true,pts:320,radius:3.5,fireT:2.0})
  }
- function spawnHeliBoss(){
+ function spawnHeliBoss(opts={}){
   const grp=new T.Group()
   const body=new T.Mesh(new T.BoxGeometry(1.5,1.45,5.4),matEnemy);grp.add(body)
   const nose=new T.Mesh(new T.ConeGeometry(.78,1.9,8),matEnemyRed);nose.rotation.x=-pi/2;nose.position.z=-3.6;grp.add(nose)
@@ -223,10 +275,11 @@ export function createCombatSystem({
    const bl=new T.Mesh(new T.BoxGeometry(8.8,.06,.34),matDark);bl.rotation.y=i*pi/2;rotor.add(bl)
   }
   const tailRot=new T.Mesh(new T.BoxGeometry(.08,1.5,.2),matDark);tailRot.position.set(.25,1.0,6.1);grp.add(tailRot)
-  const pos=new V(-45,38,-55)
+  const pos=opts.pos?opts.pos.clone():new V(-45,38,-55)
   grp.position.copy(pos);combatGroup.add(grp)
-  heliBoss={name:'Taarruz Helikopteri (BOSS)',grp,rotor,tailRot,pos,vel:new V(14,0,0),hp:165,maxHp:165,alive:true,fireT:2.0,ang:0,radius:4.4}
-  onToast?.('🚁 BOSS GELDİ! TAARRUZ HELİKOPTERİ HAVA SAHASINDA!',true,3.5)
+  const maxHp=opts.hp||165
+  heliBoss={name:opts.name||'Taarruz Helikopteri',grp,rotor,tailRot,pos,vel:new V(14,0,0),hp:maxHp,maxHp,alive:true,fireT:2.0,ang:0,radius:4.4,center:opts.center||new V(-45,36,25)}
+  onToast?.('Taarruz helikopteri hava sahasına girdi',true,3.2)
  }
 
  const ALL_TARGET_DEFS=[
@@ -241,7 +294,7 @@ export function createCombatSystem({
  ]
 
  // Build Sleek AI Enemy Interceptor Jet/Warbird!
- function spawnEnemyFighter(idx){
+ function spawnEnemyFighter(idx,opts={}){
   const grp=new T.Group()
   // Swept-wing dark crimson/slate interceptor
   const fus=new T.Mesh(new T.CylinderGeometry(.14,.22,2.4,8),matEnemy);fus.rotation.x=pi/2;grp.add(fus)
@@ -259,15 +312,78 @@ export function createCombatSystem({
   exh.position.z=1.32;exh.scale.set(1.1,1.1,1);grp.add(exh)
 
   const angle=idx*pi+Math.random()
-  const pos=new V(-45+Math.cos(angle)*115,44+idx*10,25+Math.sin(angle)*115)
-  const vel=new V(-Math.sin(angle),0,Math.cos(angle)).multiplyScalar(24)
+  const pos=opts.pos?opts.pos.clone():new V(-45+Math.cos(angle)*115,44+idx*10,25+Math.sin(angle)*115)
+  const vel=new V(-Math.sin(angle),0,Math.cos(angle)).multiplyScalar(22)
   grp.position.copy(pos)
   combatGroup.add(grp)
+  const hp=opts.hp||(38+wave*6)
   enemies.push({
-   id:'enemy_'+idx,name:'Düşman Avcı #'+(idx+1),
-   grp,pos,vel,hp:38+wave*6,maxHp:38+wave*6,alive:true,dying:false,dieT:0,
-   fireT:2.5+idx*1.4,orbitBias:idx%2?1:-1,smokeT:0,radius:2.2
+   id:'enemy_'+idx+'_'+Math.floor(clockT*10),name:opts.name||('Düşman Avcı #'+(idx+1)),
+   grp,pos,vel,hp,maxHp:hp,alive:true,dying:false,dieT:0,
+   fireT:2.2+idx*1.1,orbitBias:idx%2?1:-1,smokeT:0,radius:2.2,
+   attackDefend:!!opts.attackDefend,home:opts.home||null
   })
+ }
+
+ function spawnTargetObj(d){
+  const grp=new T.Group()
+  grp.position.set(d.x,d.y,d.z)
+  if(d.rot)grp.rotation.y=d.rot
+  let turret=null,dish=null,barrel=null
+  if(d.kind==='shield'){
+   const base=new T.Mesh(new T.CylinderGeometry(1.5,1.9,1.0,10),matDark);base.position.y=.5;grp.add(base)
+   const pylon=new T.Mesh(new T.CylinderGeometry(.55,.85,5.2,8),matMetal);pylon.position.y=3.4;grp.add(pylon)
+   dish=new T.Group();dish.position.y=6.2;grp.add(dish)
+   const r1=new T.Mesh(new T.TorusGeometry(2.1,.18,10,24),new T.MeshStandardMaterial({color:0xc8372d,emissive:0x6a1410,roughness:.3,metalness:.6}))
+   const r2=new T.Mesh(new T.TorusGeometry(1.35,.12,8,20),new T.MeshStandardMaterial({color:0xd4a24c,emissive:0x543a10,roughness:.28,metalness:.75}));r2.rotation.x=pi/2
+   dish.add(r1,r2)
+   const marker=new T.Sprite(new T.SpriteMaterial({map:vfx.makeGlowTex('rgba(220,65,50,0.92)'),transparent:true,depthWrite:false,opacity:.85}))
+   marker.position.y=8.4;marker.scale.set(2.4,2.4,1);grp.add(marker)
+   combatGroup.add(grp)
+   targets.push({...d,maxHp:d.hp,alive:true,grp,turret,dish,barrel,marker,fireT:99,samT:99,empT:0,radius:3.6})
+   return
+  }
+
+  if(d.kind==='radar'){
+   const base=new T.Mesh(new T.CylinderGeometry(.9,1.25,1.2,8),matOlive);base.position.y=.6;grp.add(base)
+   dish=new T.Group();dish.position.y=1.8;grp.add(dish)
+   const mast=new T.Mesh(new T.CylinderGeometry(.18,.22,1.1,8),matMetal);mast.position.y=-.35;dish.add(mast)
+   const bowl=new T.Mesh(new T.CylinderGeometry(1.85,.45,.65,14,1,true),matWhite);bowl.rotation.x=pi/2-.35;dish.add(bowl)
+   const feed=new T.Mesh(new T.CylinderGeometry(.06,.06,1.3,6),matTankRed);feed.rotation.x=pi/2-.35;feed.position.set(0,.25,.55);dish.add(feed)
+  }else if(d.kind==='aa'){
+   const pad=new T.Mesh(new T.CylinderGeometry(1.85,2.1,.45,10),matDark);pad.position.y=.22;grp.add(pad)
+   turret=new T.Group();turret.position.y=.95;grp.add(turret)
+   turret.add(new T.Mesh(new T.BoxGeometry(1.5,1.0,1.7),matOlive))
+   barrel=new T.Group();barrel.position.set(0,.25,0);turret.add(barrel)
+   for(let s of [-.26,.26]){
+    const b=new T.Mesh(new T.CylinderGeometry(.08,.11,2.6,8),matMetal);b.rotation.x=pi/2;b.position.set(s,0,1.45);barrel.add(b)
+   }
+  }else if(d.kind==='tanker'){
+   const ch=new T.Mesh(new T.BoxGeometry(2.3,.55,6.4),matDark);ch.position.y=.72;grp.add(ch)
+   const cab=new T.Mesh(new T.BoxGeometry(2.15,1.65,1.85),matOlive);cab.position.set(0,1.55,2.15);grp.add(cab)
+   const tank=new T.Mesh(new T.CylinderGeometry(1.05,1.05,4.2,14),matTankRed);tank.rotation.x=pi/2;tank.position.set(0,1.85,-.9);grp.add(tank)
+   const stripe=new T.Mesh(new T.CylinderGeometry(1.08,1.08,.55,14),matWhite);stripe.rotation.x=pi/2;stripe.position.set(0,1.85,-.9);grp.add(stripe)
+   for(let sx of [-1.08,1.08])for(let sz of [-2.1,-.5,2.1]){
+    const w=new T.Mesh(new T.CylinderGeometry(.48,.48,.32,12),matDark);w.rotation.z=pi/2;w.position.set(sx,.48,sz);grp.add(w)
+   }
+  }else{
+   const hull=new T.Mesh(new T.BoxGeometry(2.35,1.45,5.6),matOlive);hull.position.y=1.2;grp.add(hull)
+   const roof=new T.Mesh(new T.BoxGeometry(1.8,.65,2.6),matMetal);roof.position.set(0,2.15,-.3);grp.add(roof)
+   const ant=new T.Mesh(new T.CylinderGeometry(.03,.03,2.4,6),matWhite);ant.position.set(.5,3.2,-1.1);grp.add(ant)
+   for(let sx of [-1.15,1.15])for(let sz of [-1.8,0,1.8]){
+    const w=new T.Mesh(new T.CylinderGeometry(.52,.52,.35,12),matDark);w.rotation.z=pi/2;w.position.set(sx,.52,sz);grp.add(w)
+   }
+  }
+
+  const marker=new T.Sprite(new T.SpriteMaterial({
+   map:vfx.makeGlowTex(d.kind==='aa'?'rgba(255,55,40,0.9)':d.kind==='tanker'?'rgba(255,155,35,0.9)':'rgba(255,220,75,0.85)'),
+   transparent:true,depthWrite:false,opacity:.7
+  }))
+  marker.position.y=d.kind==='radar'?3.3:d.kind==='aa'?2.6:3.6
+  marker.scale.set(1.5,1.5,1);grp.add(marker)
+
+  combatGroup.add(grp)
+  targets.push({...d,maxHp:d.hp,alive:true,grp,turret,dish,barrel,marker,fireT:1.8+Math.random()*2.2,samT:4.5+Math.random()*4,empT:0,radius:d.kind==='tanker'||d.kind==='truck'?3.4:2.4})
  }
 
  function spawnWave(wNum,keepRuins=true){
@@ -304,53 +420,7 @@ export function createCombatSystem({
 
   destroyedTargets=0
   const defs=ALL_TARGET_DEFS.filter(d=>d.minWave<=wave)
-  for(let d of defs){
-   const grp=new T.Group()
-   grp.position.set(d.x,d.y,d.z)
-   if(d.rot)grp.rotation.y=d.rot
-   let turret=null,dish=null,barrel=null
-
-   if(d.kind==='radar'){
-    const base=new T.Mesh(new T.CylinderGeometry(.9,1.25,1.2,8),matOlive);base.position.y=.6;grp.add(base)
-    dish=new T.Group();dish.position.y=1.8;grp.add(dish)
-    const mast=new T.Mesh(new T.CylinderGeometry(.18,.22,1.1,8),matMetal);mast.position.y=-.35;dish.add(mast)
-    const bowl=new T.Mesh(new T.CylinderGeometry(1.85,.45,.65,14,1,true),matWhite);bowl.rotation.x=pi/2-.35;dish.add(bowl)
-    const feed=new T.Mesh(new T.CylinderGeometry(.06,.06,1.3,6),matTankRed);feed.rotation.x=pi/2-.35;feed.position.set(0,.25,.55);dish.add(feed)
-   }else if(d.kind==='aa'){
-    const pad=new T.Mesh(new T.CylinderGeometry(1.85,2.1,.45,10),matDark);pad.position.y=.22;grp.add(pad)
-    turret=new T.Group();turret.position.y=.95;grp.add(turret)
-    turret.add(new T.Mesh(new T.BoxGeometry(1.5,1.0,1.7),matOlive))
-    barrel=new T.Group();barrel.position.set(0,.25,0);turret.add(barrel)
-    for(let s of [-.26,.26]){
-     const b=new T.Mesh(new T.CylinderGeometry(.08,.11,2.6,8),matMetal);b.rotation.x=pi/2;b.position.set(s,0,1.45);barrel.add(b)
-    }
-   }else if(d.kind==='tanker'){
-    const ch=new T.Mesh(new T.BoxGeometry(2.3,.55,6.4),matDark);ch.position.y=.72;grp.add(ch)
-    const cab=new T.Mesh(new T.BoxGeometry(2.15,1.65,1.85),matOlive);cab.position.set(0,1.55,2.15);grp.add(cab)
-    const tank=new T.Mesh(new T.CylinderGeometry(1.05,1.05,4.2,14),matTankRed);tank.rotation.x=pi/2;tank.position.set(0,1.85,-.9);grp.add(tank)
-    const stripe=new T.Mesh(new T.CylinderGeometry(1.08,1.08,.55,14),matWhite);stripe.rotation.x=pi/2;stripe.position.set(0,1.85,-.9);grp.add(stripe)
-    for(let sx of [-1.08,1.08])for(let sz of [-2.1,-.5,2.1]){
-     const w=new T.Mesh(new T.CylinderGeometry(.48,.48,.32,12),matDark);w.rotation.z=pi/2;w.position.set(sx,.48,sz);grp.add(w)
-    }
-   }else{
-    const hull=new T.Mesh(new T.BoxGeometry(2.35,1.45,5.6),matOlive);hull.position.y=1.2;grp.add(hull)
-    const roof=new T.Mesh(new T.BoxGeometry(1.8,.65,2.6),matMetal);roof.position.set(0,2.15,-.3);grp.add(roof)
-    const ant=new T.Mesh(new T.CylinderGeometry(.03,.03,2.4,6),matWhite);ant.position.set(.5,3.2,-1.1);grp.add(ant)
-    for(let sx of [-1.15,1.15])for(let sz of [-1.8,0,1.8]){
-     const w=new T.Mesh(new T.CylinderGeometry(.52,.52,.35,12),matDark);w.rotation.z=pi/2;w.position.set(sx,.52,sz);grp.add(w)
-    }
-   }
-
-   const marker=new T.Sprite(new T.SpriteMaterial({
-    map:vfx.makeGlowTex(d.kind==='aa'?'rgba(255,55,40,0.9)':d.kind==='tanker'?'rgba(255,155,35,0.9)':'rgba(255,220,75,0.85)'),
-    transparent:true,depthWrite:false,opacity:.7
-   }))
-   marker.position.y=d.kind==='radar'?3.3:d.kind==='aa'?2.6:3.6
-   marker.scale.set(1.5,1.5,1);grp.add(marker)
-
-   combatGroup.add(grp)
-   targets.push({...d,maxHp:d.hp,alive:true,grp,turret,dish,barrel,marker,fireT:1.8+Math.random()*2.2,samT:4.5+Math.random()*4,empT:0,radius:d.kind==='tanker'||d.kind==='truck'?3.4:2.4})
-  }
+  for(let d of defs)spawnTargetObj(d)
 
   // Spawn AI Enemy Interceptor Fighter(s), Moving Armored Convoy, & Wave 3+ Attack Helicopter Boss!
   const nEnemies=wave>=3?2:1
@@ -379,7 +449,7 @@ export function createCombatSystem({
   if(shattered){
    bumpCombo();addScore(180);playAudio?.('shatter');addShake?.(.75)
    advanceMission('cryo')
-   onToast?.('BUZ KIRILDI! 2× KRİTİK HASAR! (+180)',true)
+   onToast?.('Buz kırıldı · 2× kritik hasar (+180)',true)
   }
   return shattered
  }
@@ -393,8 +463,17 @@ export function createCombatSystem({
 
  function damageZone(zoneName,amount,hitPoint,hitNormal,allowShatter=true){
   if(!zoneName||zoneName==='Kampüs Zemini'||/yuva|anaokul/i.test(zoneName))return
+  // Protect defended campus building from player's own accidental splash during defense missions
+  if(campaign.status==='active'&&campaign.defendZone&&zoneName===campaign.defendZone)return
   let mult=1
-  if(allowShatter&&amount>=10&&checkCryoShatter(hitPoint,zoneName))mult=2
+  if(campaign.status==='active'&&campaign.id==='math119'&&zoneName==='Matematik Bölümü'){
+   const shieldsLeft=targets.filter(t=>t.alive&&t.kind==='shield').length
+   if(shieldsLeft>0){
+    mult*=0.32
+    if(shieldWarnT<=0){shieldWarnT=3.2;onToast?.('Kalkan aktif — çatıdaki '+shieldsLeft+' kuleyi indir',false,2.4)}
+   }else mult*=1.35
+  }
+  if(allowShatter&&amount>=10&&checkCryoShatter(hitPoint,zoneName))mult*=2
   const prev=zoneHP.has(zoneName)?zoneHP.get(zoneName):100
   const next=Math.max(0,prev-amount*mult)
   zoneHP.set(zoneName,next)
@@ -403,8 +482,20 @@ export function createCombatSystem({
 
   if(next<=0&&prev>0){
    bumpCombo();addScore(350);advanceMission('collapse')
-   onToast?.('YIKIM! '+zoneName.toUpperCase()+' ÇÖKTÜ! (+350)',true)
-   onCineImpact?.(hitPoint,hitNormal,'YIKIM · '+zoneName.toUpperCase()+' ÇÖKTÜ!',2.6)
+   const collapsedReal=onCollapseBuilding?.(zoneName)
+   if(campaign.status==='active'&&campaign.id==='math119'&&zoneName==='Matematik Bölümü'){
+    onCineImpact?.(hitPoint,hitNormal,'MATH 119 · Matematik Bölümü çöktü',2.8)
+    winCampaign()
+   }else{
+    onToast?.(zoneName+' çöktü (+350)',true)
+    onCineImpact?.(hitPoint,hitNormal,zoneName+' çöktü',2.5)
+   }
+   if(collapsedReal){
+    for(let k=0;k<6;k++){
+     const pt=new V(5+(Math.random()-.5)*28,level(5,-114)+4+Math.random()*8,-114+(Math.random()-.5)*46)
+     pendingBlasts.push({t:.15+k*.24,point:pt,normal:new V(0,1,0),scale:1.6+Math.random()*.5,zone:zoneName})
+    }
+   }
    const ruin=new T.Group();ruin.position.copy(hitPoint)
    for(let i=0;i<14;i++){
     const slab=new T.Mesh(new T.BoxGeometry(2.1+Math.random()*3.0,.55+Math.random()*.85,1.6+Math.random()*2.6),i%2?matRuin:matDark)
@@ -437,6 +528,7 @@ export function createCombatSystem({
  }
 
  function checkWaveComplete(){
+  if(campaign.id!=='free')return
   const aliveGround=targets.filter(t=>t.alive).length+convoy.filter(c=>c.alive).length
   const aliveAir=enemies.filter(e=>e.alive).length+(heliBoss&&heliBoss.alive?1:0)
   if(aliveGround===0&&aliveAir===0&&waveClearDelay<=0){
@@ -445,7 +537,7 @@ export function createCombatSystem({
    healPlane?.(35)
    refillAmmo()
    playAudio?.('fanfare')
-   onToast?.('DALGA '+wave+' TEMİZLENDİ! (+500 · CEPHANE DOLDU!) · SONRAKİ DALGA HAZIRLANIYOR...',false,3.2)
+   onToast?.('Dalga '+wave+' temizlendi (+500) · Cephane doldu',false,3.0)
   }
  }
 
@@ -468,7 +560,12 @@ export function createCombatSystem({
      vfx.addDamageSite(new V(t.x,t.y,t.z),new V(0,1,0),true,t.name,sc*.95)
      playAudio?.(isFuel?'bigboom':'boom')
      addShake?.(isFuel?1.15:.75)
-     onToast?.((isFuel?'YAKIT TANKERİ İNFİLAK ETTİ! ':'HEDEF İMHA: ')+t.name.toUpperCase()+' (+'+t.pts+(combo>1?' ×'+combo:'')+')',true)
+     if(t.kind==='shield'){
+      const rem=targets.filter(x=>x.alive&&x.kind==='shield').length
+      onToast?.(rem>0?('Kalkan kulesi indirildi — kalan '+rem):'Tüm kalkan kuleleri düştü · Matematik Bölümü savunmasız',true,2.8)
+     }else{
+      onToast?.(t.name+' imha edildi (+'+t.pts+(combo>1?' ×'+combo:'')+')',true)
+     }
      if(isFuel){
       onCineImpact?.(center,new V(0,1,0),'YAKIT TANKERİ İNFİLAK ETTİ!',2.3)
       pendingBlasts.push({t:.16,point:center.clone().add(new V(1.5,1.2,-1.2)),normal:new V(0,1,0),scale:1.45,zone:t.name})
@@ -489,7 +586,7 @@ export function createCombatSystem({
      vfx.spawnExplosion(c.pos.clone().add(new V(0,1.2,0)),new V(0,1,0),1.45,true)
      vfx.addDamageSite(c.pos,new V(0,1,0),true,c.name,1.1)
      playAudio?.('bigboom');addShake?.(.85)
-     onToast?.('KONVOY İMHA EDİLDİ! '+c.name.toUpperCase()+' (+'+c.pts+')',true)
+     onToast?.(c.name+' imha edildi (+'+c.pts+')',true)
      checkWaveComplete();onStateChange?.()
     }
    }
@@ -514,8 +611,8 @@ export function createCombatSystem({
    combatGroup.remove(heliBoss.grp)
    vfx.spawnExplosion(heliBoss.pos,new V(0,1,0),2.0,true)
    playAudio?.('bigboom');addShake?.(1.25)
-   onToast?.('🏆 TAARRUZ HELİKOPTERİ İMHA EDİLDİ! (+1000)',true,3.5)
-   onCineImpact?.(heliBoss.pos.clone(),new V(0,1,0),'BOSS İMHA · TAARRUZ HELİKOPTERİ!',2.8)
+   onToast?.('Taarruz helikopteri imha edildi (+1000)',true,3.4)
+   onCineImpact?.(heliBoss.pos.clone(),new V(0,1,0),'Taarruz helikopteri düşürüldü',2.8)
    checkWaveComplete();onStateChange?.()
   }else{
    vfx.spawnPuff(heliBoss.pos,new V(0,0,0),.8,.35,0xff942b,1.8,.4)
@@ -526,11 +623,12 @@ export function createCombatSystem({
   e.hp-=dmg
   if(e.hp<=0){
    e.dying=true;e.dieT=1.6
+   campaign.killed++
    vfx.spawnExplosion(e.pos,new V(0,1,0),.95,false)
    playAudio?.('boom')
    bumpCombo();addScore(500)
-   onToast?.('DÜŞMAN AVCI VURULDU! (+500'+(combo>1?' ×'+combo:'')+')',true,2.8)
-   onCineImpact?.(e.pos.clone(),new V(0,1,0),'HAVA ZAFERİ · DÜŞMAN AVCI DÜŞÜRÜLDÜ!',2.3)
+   onToast?.(e.name+' düşürüldü (+500'+(combo>1?' ×'+combo:'')+')',true,2.5)
+   onCineImpact?.(e.pos.clone(),new V(0,1,0),e.name+' düşürüldü',2.1)
   }else{
    vfx.spawnPuff(e.pos,new V(0,0,0),.65,.3,0xff942b,1.8,.4)
   }
@@ -579,8 +677,8 @@ export function createCombatSystem({
    damageZone(hit.name,16,hit.point,hit.normal,false)
   }
   playAudio?.('emp');addShake?.(.6)
-  onCineImpact?.(hit.point,hit.normal,fried?'EMP ŞOKU · '+fried+' SİSTEM KİLİTLENDİ!':'EMP ŞOKU · ELEKTRİK DALGASI!',2.0)
-  onToast?.(fried?'EMP ŞOKU! '+fried+' SİSTEM DEVRE DIŞI!':'EMP ŞOKU! '+(hit.name||'BÖLGE').toUpperCase()+' ELEKTRİKLENDİ!',false)
+  onCineImpact?.(hit.point,hit.normal,fried?('EMP şoku · '+fried+' sistem devre dışı'):'EMP şoku',2.0)
+  onToast?.(fried?('EMP şoku: '+fried+' sistem devre dışı'):'EMP şoku: '+(hit.name||'Bölge'),false)
  }
 
  function triggerCryo(hit){
@@ -612,7 +710,7 @@ export function createCombatSystem({
   damageZone(hit.name,10,hit.point,hit.normal,false)
   playAudio?.('cryo');addShake?.(.45)
   onCineImpact?.(hit.point,hit.normal,'KRİYO ŞOK · BUZ KAPLAMASI (2× KOMBO HAZIR!)',1.9)
-  onToast?.('DONDU! '+(hit.name||'HEDEF').toUpperCase()+' · PATLAYICIYLA VUR → 2× HASAR!',false)
+  onToast?.('Dondu: '+(hit.name||'Hedef')+' · Patlayıcıyla 2× hasar',false)
  }
 
  function startSeismicDrill(hit){
@@ -622,7 +720,7 @@ export function createCombatSystem({
   scene.add(grp)
   drills.push({grp,point:hit.point.clone(),normal:hit.normal.clone(),isGround:hit.isGround,name:hit.name,t:.62,sparkT:0})
   playAudio?.('drill')
-  onToast?.('SİSMİK DELİCİ GÖMÜLDÜ · PATLAMA BEKLENİYOR!',false,1.2)
+  onToast?.('Sismik delici saplandı',false,1.2)
  }
 
  function detonateSeismic(d){
@@ -691,7 +789,7 @@ export function createCombatSystem({
   const w=WEAPONS[weaponIdx]
   if(ammo[weaponIdx]<=0){
    fireCd=.45;playAudio?.('hit')
-   onToast?.('⚠ '+w.short.toUpperCase()+' CEPHANESİ BİTTİ! ✚ İKMAL HALKASINDAN GEÇ!',true,2.0)
+   onToast?.(w.short+' cephanesi tükendi · İkmal halkasından geç',true,2.0)
    return
   }
   const wMod=st.mods?.weapons?.72:1
@@ -721,7 +819,7 @@ export function createCombatSystem({
     spawnHomingMissile(launch,fwd,vel,quat,lk)
    })
    playAudio?.('rocket')
-   if(targetsToHit.length>1)onToast?.('🚀 ÇOKLU SALVO · '+targetsToHit.length+' FÜZE FIRLATILDI!',false,1.5)
+   if(targetsToHit.length>1)onToast?.('Çoklu salvo · '+targetsToHit.length+' füze ateşlendi',false,1.5)
   }else if(w.id==='barrel'){
    ammo[weaponIdx]=Math.max(0,ammo[weaponIdx]-1)
    const drop=pos.clone().addScaledVector(up,-.45).addScaledVector(fwd,-.2)
@@ -779,7 +877,7 @@ export function createCombatSystem({
  function fireFlares(){
   const st=getPlaneState()
   if(!st.active||st.crashed||st.paused||flareCd>0)return
-  if(flaresLeft<=0){playAudio?.('hit');onToast?.('⚠ ISI FİŞEĞİ BİTTİ! ✚ İKMAL AL!',true,1.8);return}
+  if(flaresLeft<=0){playAudio?.('hit');onToast?.('Isı fişeği tükendi',true,1.8);return}
   flaresLeft--
   flareCd=2.2;flareDecoy=3.8
   const {pos,vel,fwd,right,up}=st
@@ -797,8 +895,8 @@ export function createCombatSystem({
    }
   }
   playAudio?.('flare')
-  if(diverted){addScore(75*diverted);onToast?.('FÜZE FİŞEKLERLE ŞAŞIRTILDI! (+'+(75*diverted)+')',false)}
-  else onToast?.('ISI FİŞEKLERİ BIRAKILDI!',false)
+  if(diverted){addScore(75*diverted);onToast?.('Füze fişeklerle şaşırtıldı (+'+(75*diverted)+')',false)}
+  else onToast?.('Isı fişekleri bırakıldı',false)
  }
 
  function checkHit(p,prev){
@@ -867,7 +965,7 @@ export function createCombatSystem({
    gl.position.y=.65;gl.scale.set(1.6,1.6,1);grp.add(gl);scene.add(grp)
    beacons.push({grp,pos:hit.point.clone(),normal:hit.normal.clone(),name:hit.name,t:2.1,shells:5,nextShell:0,smokeT:0})
    playAudio?.('flare')
-   onToast?.('🎯 TOPÇU DESTEĞİ İŞARETLENDİ! 2 SN İÇİNDE SALVO GELİYOR!',true,2.5)
+   onToast?.('Topçu desteği işaretlendi · 2 sn içinde salvo',true,2.4)
    return
   }
   if(pr.kind==='singularity'){
@@ -880,8 +978,8 @@ export function createCombatSystem({
    halo.scale.set(14,14,1);grp.add(halo);scene.add(grp)
    blackHoles.push({grp,core,disk,halo,pos,name:hit.name,normal:hit.normal.clone(),life:3.2,maxLife:3.2,sparkT:0})
    playAudio?.('emp');addShake?.(.8)
-   onToast?.('🌌 KARA DELİK OLUŞTU! ÇEVREDEKİ HER ŞEYİ İÇİNE ÇEKİYOR!',true,2.8)
-   onCineImpact?.(pos,new V(0,1,0),'KARA DELİK · YERÇEKİMİ GİRDABI!',2.9)
+   onToast?.('Kara delik oluştu',true,2.6)
+   onCineImpact?.(pos,new V(0,1,0),'Kara delik girdabı',2.8)
    return
   }
   if(pr.kind==='orbital'){
@@ -899,8 +997,8 @@ export function createCombatSystem({
    splashTargets(pt,18,120)
    damageZone(hit.name,65,pt,hit.normal,true)
    playAudio?.('bigboom');playAudio?.('emp');addShake?.(1.35)
-   onToast?.('⚡ ODTÜ PARÇACIK HIZLANDIRICI · İYON LAZERİ ATEŞLENDİ!',true,2.8)
-   onCineImpact?.(pt,hit.normal,'YÖRÜNGE İYON LAZERİ · TAM İSABET!',2.8)
+   onToast?.('İyon lazeri ateşlendi',true,2.6)
+   onCineImpact?.(pt,hit.normal,'Yörünge iyon lazeri',2.6)
    return
   }
   if(pr.kind==='cannon'){
@@ -981,11 +1079,12 @@ export function createCombatSystem({
   if(zoneHud.t>0)zoneHud.t=Math.max(0,zoneHud.t-dt)
   if(comboTimer>0){comboTimer=Math.max(0,comboTimer-dt);if(comboTimer===0)combo=1}
   if(repairCd>0)repairCd=Math.max(0,repairCd-dt)
-  if(waveClearDelay>0){
+  if(shieldWarnT>0)shieldWarnT=Math.max(0,shieldWarnT-dt)
+  if(waveClearDelay>0&&campaign.id==='free'){
    waveClearDelay-=dt
    if(waveClearDelay<=0){
     spawnWave(wave+1,true)
-    onToast?.('DALGA '+wave+' BAŞLADI! '+(wave>=3?'DİKKAT: 2 AVCI + SAM FÜZELERİ!':'DÜŞMAN AVCI HAVALANDI!'),true,3.0)
+    onToast?.('Dalga '+wave+' başladı'+(wave>=3?' · 2 avcı ve SAM aktif':''),true,2.8)
    }
   }
 
@@ -1000,7 +1099,7 @@ export function createCombatSystem({
    repairGroup.position.y=repPos.y+Math.sin(clockT*2.5)*1.1
    if(st.pos.distanceTo(repairGroup.position)<6.4){
     repairCd=15;healPlane?.(50);refillAmmo();playAudio?.('fanfare')
-    onToast?.('✚ İKMAL ALINDI! +50 ZIRH VE TÜM CEPHANE DOLDU!',false,2.5)
+    onToast?.('İkmal alındı · +50 zırh ve cephane doldu',false,2.4)
    }
   }
 
@@ -1175,17 +1274,28 @@ export function createCombatSystem({
   for(let c of convoy){
    if(!c.alive)continue
    c.u=(c.u+dt*.016)%1
-   const [cx,cz,ca]=sampleConvoy(c.u)
+   const [cx,cz,ca]=sampleConvoy(c.u,c.path)
    c.pos.set(cx,level(cx,cz),cz)
    c.grp.position.copy(c.pos);c.grp.rotation.y=ca
+   if(isFlying&&campaign.status==='active'&&campaign.id==='lib_winter'&&campaign.defendPos&&c.pos.distanceTo(campaign.defendPos)<55){
+    c.fireT-=dt
+    if(c.fireT<=0){
+     c.fireT=2.6
+     const aim=campaign.defendPos.clone().sub(c.pos).normalize()
+     const m=new T.Mesh(new T.BoxGeometry(.1,.1,2.0),matEnemyShot)
+     m.position.copy(c.pos).add(new V(0,2.5,0));m.quaternion.setFromUnitVectors(new V(0,0,-1),aim);scene.add(m)
+     enemyShots.push({m,pos:c.pos.clone().add(new V(0,2.5,0)),vel:aim.multiplyScalar(78),life:1.8,vsDefend:true,dmg:4.5})
+    }
+   }
   }
 
-  // Update Attack Helicopter Boss (Wave 3+!)
+  // Update Attack Helicopter Boss (Wave 3+ or MM Kulesi mission!)
   if(heliBoss&&heliBoss.alive){
    heliBoss.rotor.rotation.y+=dt*24;heliBoss.tailRot.rotation.x+=dt*34
    heliBoss.ang+=dt*.36
-   const gx=-45+Math.cos(heliBoss.ang)*62,gz=25+Math.sin(heliBoss.ang)*62
-   const goal=new V(gx,36+Math.sin(heliBoss.ang*2)*5,gz)
+   const bc=heliBoss.center||new V(-45,36,25)
+   const gx=bc.x+Math.cos(heliBoss.ang)*56,gz=bc.z+Math.sin(heliBoss.ang)*56
+   const goal=new V(gx,bc.y+Math.sin(heliBoss.ang*2)*5,gz)
    heliBoss.pos.lerp(goal,clamp(dt*1.6,0,1))
    heliBoss.grp.position.copy(heliBoss.pos)
    if(isFlying&&!st.crashed){
@@ -1243,17 +1353,28 @@ export function createCombatSystem({
     continue
    }
 
-   // AI Pursuit & Aerobatic Patrol
-   const center=new V(-45,42,25)
+   // AI Pursuit & Aerobatic Patrol (or dive-attack on defended building in campaign missions!)
+   const center=e.home||(new V(-45,42,25))
    let goal
-   if(isFlying&&aaEnabled&&!st.crashed&&!st.onGround){
+   let aimTarget=st.pos,aimIsDefend=false
+   if(isFlying&&e.attackDefend&&campaign.status==='active'&&campaign.defendPos){
+    const dToDef=e.pos.distanceTo(campaign.defendPos)
     const dToP=e.pos.distanceTo(st.pos)
-    // Chase behind player or peel off if too close
+    if(dToP<36&&!st.crashed&&!st.onGround){
+     goal=st.pos.clone().addScaledVector(st.vel,.35);aimTarget=st.pos
+    }else if(dToDef<28){
+     goal=campaign.defendPos.clone().add(new V(Math.cos(clockT*1.1+e.orbitBias)*78,34,Math.sin(clockT*.9+e.orbitBias)*78))
+    }else{
+     goal=campaign.defendPos.clone().add(new V(0,16,0));aimTarget=campaign.defendPos;aimIsDefend=true
+    }
+    goal.y=Math.max(level(goal.x,goal.z)+22,clamp(goal.y,24,74))
+   }else if(isFlying&&aaEnabled&&!st.crashed&&!st.onGround){
+    const dToP=e.pos.distanceTo(st.pos)
     goal=dToP<24?center.clone().add(new V(Math.cos(clockT+e.orbitBias)*85,15,Math.sin(clockT)*85)):st.pos.clone().addScaledVector(st.vel,.45)
-    goal.y=Math.max(level(goal.x,goal.z)+24,clamp(goal.y,26,75))
+    goal.y=Math.max(level(goal.x,goal.z)+24,clamp(goal.y,26,82))
    }else{
     const a=clockT*.42*e.orbitBias+(e.orbitBias>0?0:pi)
-    goal=new V(-45+Math.cos(a)*95,46+Math.sin(clockT*.7)*8,25+Math.sin(a)*95)
+    goal=new V(center.x+Math.cos(a)*88,center.y+Math.sin(clockT*.7)*8,center.z+Math.sin(a)*88)
    }
    const desired=goal.sub(e.pos).normalize().multiplyScalar(23)
    const prevDir=e.vel.clone().normalize()
@@ -1269,18 +1390,18 @@ export function createCombatSystem({
    e.grp.rotateY(pi)
    e.grp.rotateZ(bank)
 
-   // Fire red tracers if lined up on player!
-   if(isFlying&&aaEnabled&&!st.crashed&&!st.onGround){
-    const toP=st.pos.clone().sub(e.pos),dist=toP.length()
-    if(dist<125&&dist>18&&toP.normalize().dot(dir)>.92){
+   // Fire red tracers if lined up on player (or defended campus building)!
+   if(isFlying&&!st.crashed&&(aimIsDefend||aaEnabled)&&!st.onGround){
+    const toP=aimTarget.clone().sub(e.pos),dist=toP.length()
+    if(dist<125&&dist>16&&toP.normalize().dot(dir)>.90){
      e.fireT-=dt
      if(e.fireT<=0){
-      e.fireT=1.35+Math.random()*1.1
+      e.fireT=aimIsDefend?(2.1+Math.random()*.9):(1.35+Math.random()*1.1)
       const spread=new V((Math.random()-.5)*.08,(Math.random()-.5)*.08,(Math.random()-.5)*.08)
       const sDir=toP.add(spread).normalize()
       const m=new T.Mesh(new T.BoxGeometry(.08,.08,1.9),matEnemyShot)
       m.position.copy(e.pos);m.quaternion.setFromUnitVectors(new V(0,0,-1),sDir);scene.add(m)
-      enemyShots.push({m,pos:e.pos.clone(),vel:sDir.multiplyScalar(92),life:1.7})
+      enemyShots.push({m,pos:e.pos.clone(),vel:sDir.multiplyScalar(92),life:1.7,vsDefend:aimIsDefend,dmg:3.8})
       playAudio?.('flak')
      }
     }
@@ -1290,9 +1411,11 @@ export function createCombatSystem({
   // Update Enemy Fighter Tracers
   for(let i=enemyShots.length-1;i>=0;i--){
    const s=enemyShots[i];s.life-=dt;s.pos.addScaledVector(s.vel,dt);s.m.position.copy(s.pos)
-   const hitP=isFlying&&!st.crashed&&s.pos.distanceTo(st.pos)<2.2
-   if(hitP||s.life<=0){
-    if(hitP){damagePlane?.(10,'DÜŞMAN AVCI ATEŞİ!');addShake?.(.42)}
+   const hitDef=s.vsDefend&&campaign.defendPos&&s.pos.distanceTo(campaign.defendPos)<18
+   const hitP=!hitDef&&isFlying&&!st.crashed&&s.pos.distanceTo(st.pos)<2.2
+   if(hitDef||hitP||s.life<=0){
+    if(hitDef){damageDefend(s.dmg||3.8);vfx.spawnPuff(s.pos,new V(0,1,0),.9,.3,0xff8238,2.2,.5)}
+    else if(hitP){damagePlane?.(10,'Düşman avcı ateşi');addShake?.(.42)}
     scene.remove(s.m);enemyShots.splice(i,1)
    }
   }
@@ -1339,7 +1462,7 @@ export function createCombatSystem({
        mGrp.position.copy(origin);scene.add(mGrp)
        samMissiles.push({m:mGrp,pos:origin.clone(),vel:aim.clone().multiplyScalar(36),life:6.5,smokeT:0,decoy:null})
        playAudio?.('siren')
-       onToast?.('⚠ SAM FÜZESİ ATEŞLENDİ! [V] FİŞEK AT VEYA [B] TURBO!',true,2.5)
+       onToast?.('SAM füzesi fırlatıldı · [V] fişek at',true,2.4)
       }
      }
     }
@@ -1418,10 +1541,11 @@ export function createCombatSystem({
     damageZone(bh.name,70,bh.pos,bh.normal,true)
     onBlastCars?.(bh.pos,2.5)
     playAudio?.('bigboom');addShake?.(1.4)
-    onToast?.('💥 KARA DELİK SÜPERNOVA PATLAMASI!',true,2.2)
+    onToast?.('Kara delik süpernovası',true,2.0)
     blackHoles.splice(i,1)
    }
   }
+  updateCampaign(dt,isFlying)
 
   // Update Orbital Ion Laser Beams ([0] İyon Lazeri)
   for(let i=ionBeams.length-1;i>=0;i--){
@@ -1582,6 +1706,16 @@ export function createCombatSystem({
    q.beginPath();q.moveTo(px,py-4.5);q.lineTo(px+4.5,py);q.lineTo(px,py+4.5);q.lineTo(px-4.5,py);q.closePath();q.fill()
   }
 
+  // Campaign Objective Blip on Radar
+  const objPos=getObjectivePos()
+  if(objPos&&campaign.id!=='free'&&campaign.status==='active'){
+   const [rx,ry]=toRad(objPos.x,objPos.z)
+   const m=Math.hypot(rx,ry),cl=m>r-6?(r-6)/m:1
+   const px=rx*cl,py=ry*cl
+   q.strokeStyle=campaign.defendPos?'#6cd494':'#f0b85a';q.lineWidth=2
+   q.beginPath();q.arc(px,py,5.2+Math.sin(clockT*5)*1.2,0,tau);q.stroke()
+  }
+
   // Incoming SAM Missiles (blinking white-red dot!)
   for(let sm of samMissiles){
    const [rx,ry]=toRad(sm.pos.x,sm.pos.z)
@@ -1597,24 +1731,217 @@ export function createCombatSystem({
   q.restore()
  }
 
+ function clearEntities(){
+  for(let pr of projectiles)scene.remove(pr.m);projectiles.length=0
+  for(let fl of flakShells)scene.remove(fl.m);flakShells.length=0
+  for(let f of flares)scene.remove(f.sp);flares.length=0
+  for(let bh of blackHoles)scene.remove(bh.grp);blackHoles.length=0
+  for(let ib of ionBeams)scene.remove(ib.grp);ionBeams.length=0
+  for(let sl of fallingSlabs)scene.remove(sl.m);fallingSlabs.length=0
+  for(let t of targets)combatGroup.remove(t.grp);targets.length=0
+  for(let e of enemies)combatGroup.remove(e.grp);enemies.length=0
+  for(let c of convoy)combatGroup.remove(c.grp);convoy.length=0
+  if(heliBoss){combatGroup.remove(heliBoss.grp);heliBoss=null}
+  for(let b of beacons)scene.remove(b.grp);beacons.length=0
+  for(let a of artShells)scene.remove(a.m);artShells.length=0
+  for(let s of samMissiles)scene.remove(s.m);samMissiles.length=0
+  for(let s of enemyShots)scene.remove(s.m);enemyShots.length=0
+  for(let r of ruins)scene.remove(r);ruins.length=0
+  for(let ic of iceSites)scene.remove(ic.grp);iceSites.length=0
+  for(let d of drills)scene.remove(d.grp);drills.length=0
+  for(let w of empWaves){scene.remove(w.dome,w.ring);w.dome.geometry.dispose();w.dome.material.dispose();w.ring.geometry.dispose();w.ring.material.dispose()}
+  empWaves.length=0
+  for(let lb of lightningBolts){scene.remove(lb.line);lb.line.geometry.dispose();lb.line.material.dispose()}
+  lightningBolts.length=0
+  empZones.length=0;zoneHP.clear();zoneHud.t=0;treeFires.length=0;pendingBlasts.length=0
+  destroyedTargets=0;waveClearDelay=0;beaconGrp.visible=false
+ }
+
+ function startCampaign(id='free'){
+  const def=CAMPAIGN_MISSIONS.find(m=>m.id===id)||CAMPAIGN_MISSIONS[0]
+  clearEntities();onRestoreBuildings?.();refillAmmo()
+  campaign.id=def.id;campaign.status='active';campaign.defendHp=100;campaign.defendMax=100
+  campaign.defendPos=null;campaign.defendZone='';campaign.targetZone=''
+  campaign.spawned=0;campaign.totalToSpawn=0;campaign.killed=0;campaign.timer=0;campaign.earnedReward=0
+  shieldWarnT=0
+
+  if(def.id==='free'){
+   onMissionEnv?.({snow:false,evening:false})
+   spawnWave(1,false)
+   return
+  }
+  onMissionEnv?.({snow:def.id==='lib_winter',evening:def.id==='lib_winter'})
+  wave=1
+
+  if(def.id==='sadi'){
+   const py=roofYOf('Fizik Bölümü P Binası',level(-42,-20)+9.2)
+   campaign.defendPos=new V(-42,py,-20);campaign.defendZone='Fizik Bölümü P Binası'
+   campaign.totalToSpawn=6;campaign.spawned=3
+   for(let i=0;i<3;i++){
+    const a=-2.4+i*.7
+    spawnEnemyFighter(i,{
+     name:'Sınav İHA #'+(i+1),attackDefend:true,hp:32,
+     pos:new V(-42+Math.cos(a)*118,44+i*7,-20+Math.sin(a)*118),
+     home:campaign.defendPos.clone().add(new V(0,30,0))
+    })
+   }
+   totalTargets=6
+   onToast?.("Sadi Hoca'yı Koru · P1 Amfi'ye 6 İHA yaklaşıyor",false,3.4)
+  }else if(def.id==='math119'){
+   const my=roofYOf('Matematik Bölümü',level(5,-114)+15.8)
+   campaign.targetZone='Matematik Bölümü';zoneHP.set('Matematik Bölümü',100)
+   const pts=[[-8,-87],[0,-119],[16,-151]]
+   pts.forEach(([x,z],i)=>spawnTargetObj({kind:'shield',name:'ε-δ Kalkan Kulesi #'+(i+1),x,y:my,z,hp:42,pts:250}))
+   spawnEnemyFighter(0,{name:'Matematik Devriyesi',hp:36,pos:new V(5,48,-178),home:new V(5,44,-114)})
+   totalTargets=4
+   onToast?.("MATH 119'un İntikamı · 3 kalkan kulesini indir ve binayı çökert",false,3.4)
+  }else if(def.id==='lib_winter'){
+   const ly=roofYOf('ODTÜ Kütüphane',level(77,-112)+13.6)
+   campaign.defendPos=new V(77,ly,-112);campaign.defendZone='ODTÜ Kütüphane'
+   const allePath=[[52,25],[52,-40],[52,-112],[52,-175]]
+   for(let i=0;i<2;i++)spawnConvoyTruck(i,allePath,'Kuşatma Konvoyu #'+(i+1))
+   for(let i=0;i<4;i++){
+    const a=-2.2+i*.6
+    spawnEnemyFighter(i,{
+     name:'Kış İHA #'+(i+1),attackDefend:true,hp:36,
+     pos:new V(77+Math.cos(a)*130,46+i*6,-112+Math.sin(a)*130),
+     home:campaign.defendPos.clone().add(new V(0,32,0))
+    })
+   }
+   totalTargets=6
+   onToast?.("Kütüphane Nöbeti · Alle'den konvoy ve avcılar yaklaşıyor",false,3.4)
+  }else if(def.id==='ring_escort'){
+   campaign.timer=95
+   const rPath=[[52,40],[52,-30],[52,-115],[15,-115],[15,40]]
+   for(let i=0;i<3;i++)spawnConvoyTruck(i,rPath,'Barikat Konvoyu #'+(i+1))
+   const barDefs=[
+    {kind:'aa',name:'Üçlü Amfi Barikatı',x:14,y:roofYOf('Üçlü Amfi',level(14,-30)+12.2),z:-30,hp:34,pts:260},
+    {kind:'aa',name:'Dekanlık Barikatı',x:16,y:roofYOf('Fen Edebiyat Fakültesi Dekanlığı',level(16,30)+12.2),z:30,hp:34,pts:260},
+    {kind:'radar',name:'Alle Kuzey Radarı',x:52,y:level(52,-55),z:-55,hp:28,pts:200},
+    {kind:'radar',name:'Alle Güney Radarı',x:52,y:level(52,18),z:18,hp:28,pts:200}
+   ]
+   barDefs.forEach(d=>spawnTargetObj(d))
+   totalTargets=7
+   onToast?.('08:40 Ring Eskortu · 95 saniyede tüm barikatları temizle',false,3.4)
+  }else if(def.id==='mm_boss'){
+   const mmy=roofYOf('Merkez Mühendislik Binası',level(60,266)+39)
+   campaign.bossCenter=new V(60,mmy+18,266)
+   spawnHeliBoss({name:'MM Taarruz Helikopteri',hp:220,pos:new V(60,mmy+20,266),center:campaign.bossCenter})
+   spawnTargetObj({kind:'aa',name:'MM Batı Uçaksavar',x:40,y:mmy,z:258,hp:38,pts:280})
+   spawnTargetObj({kind:'aa',name:'MM Doğu Uçaksavar',x:72,y:mmy,z:270,hp:38,pts:280})
+   for(let i=0;i<2;i++){
+    spawnEnemyFighter(i,{name:'MM Eskort #'+(i+1),hp:42,pos:new V(60+(i?55:-55),mmy+24,280),home:campaign.bossCenter})
+   }
+   totalTargets=5
+   onToast?.('MM Kulesi: Final · Helikopter ve eskortları düşür',true,3.4)
+  }
+  onStateChange?.()
+ }
+
+ function getObjectivePos(){
+  if(campaign.id==='free'||campaign.status!=='active')return null
+  if(campaign.defendPos)return campaign.defendPos
+  if(campaign.id==='math119'){
+   const sh=targets.find(t=>t.alive&&t.kind==='shield')
+   return sh?new V(sh.x,sh.y+6,sh.z):new V(5,roofYOf('Matematik Bölümü',18)+4,-114)
+  }
+  if(campaign.id==='mm_boss'){
+   if(heliBoss&&heliBoss.alive)return heliBoss.pos
+   const e=enemies.find(x=>x.alive&&!x.dying);if(e)return e.pos
+   const t=targets.find(x=>x.alive);if(t)return new V(t.x,t.y+2,t.z)
+  }
+  if(campaign.id==='ring_escort'){
+   const c=convoy.find(x=>x.alive);if(c)return c.pos.clone().add(new V(0,3,0))
+   const t=targets.find(x=>x.alive);if(t)return new V(t.x,t.y+3,t.z)
+  }
+  return null
+ }
+
+ function updateCampaign(dt,isFlying){
+  const op=getObjectivePos()
+  beaconGrp.visible=!!(isFlying&&op&&campaign.status==='active'&&campaign.id!=='free')
+  if(beaconGrp.visible){
+   beaconGrp.position.set(op.x,Math.max(level(op.x,op.z)+.5,op.y-2),op.z)
+   beaconRing.rotation.z=clockT*1.1
+   const sc=1+Math.sin(clockT*3.2)*.08
+   beaconRing.scale.setScalar(sc)
+   const isDef=!!campaign.defendPos
+   beaconBeamMat.color.setHex(isDef?0x5ca978:0xc8372d)
+   beaconRingMat.color.setHex(isDef?0x8ae0a8:0xf0b85a)
+  }
+  if(!isFlying||campaign.id==='free'||campaign.status!=='active')return
+
+  if(campaign.id==='sadi'){
+   const activeAir=enemies.filter(e=>e.alive&&!e.dying).length
+   if(activeAir<=1&&campaign.spawned<campaign.totalToSpawn){
+    const add=Math.min(3,campaign.totalToSpawn-campaign.spawned)
+    for(let i=0;i<add;i++){
+     const idx=campaign.spawned++
+     const a=-2.0+i*.75
+     spawnEnemyFighter(idx,{
+      name:'Sınav İHA #'+(idx+1),attackDefend:true,hp:36,
+      pos:new V(-42+Math.cos(a)*132,48+i*7,-20+Math.sin(a)*132),
+      home:campaign.defendPos.clone().add(new V(0,30,0))
+     })
+    }
+    onToast?.('İkinci İHA dalgası P1 Amfi yönünden yaklaşıyor',true,2.8)
+   }
+   if(campaign.killed>=campaign.totalToSpawn)winCampaign()
+  }else if(campaign.id==='lib_winter'){
+   const remAir=enemies.filter(e=>e.alive&&!e.dying).length
+   const remConv=convoy.filter(c=>c.alive).length
+   if(remAir===0&&remConv===0)winCampaign()
+  }else if(campaign.id==='ring_escort'){
+   campaign.timer=Math.max(0,campaign.timer-dt)
+   const rem=targets.filter(t=>t.alive).length+convoy.filter(c=>c.alive).length
+   if(rem===0)winCampaign()
+   else if(campaign.timer<=0)failCampaign('Süre doldu · 08:40 Ringi gecikti')
+  }else if(campaign.id==='mm_boss'){
+   const remBoss=heliBoss&&heliBoss.alive?1:0
+   const remAir=enemies.filter(e=>e.alive&&!e.dying).length
+   if(remBoss===0&&remAir===0)winCampaign()
+  }
+ }
+
+ function getCampaignState(){
+  const def=CAMPAIGN_MISSIONS.find(m=>m.id===campaign.id)||CAMPAIGN_MISSIONS[0]
+  const op=getObjectivePos()
+  let objective='',barLabel='',barPct=null,barTone='accent',targetLabel=''
+  if(campaign.id==='sadi'){
+   const rem=Math.max(0,campaign.totalToSpawn-campaign.killed)
+   objective=rem+' İHA kaldı · P1 Amfi\'yi koru'
+   barLabel='P1 Amfi';barPct=Math.round(campaign.defendHp);barTone='safe';targetLabel='P1 Amfi'
+  }else if(campaign.id==='math119'){
+   const sh=targets.filter(t=>t.alive&&t.kind==='shield').length
+   const mhp=Math.round(zoneHP.has('Matematik Bölümü')?zoneHP.get('Matematik Bölümü'):100)
+   objective=sh>0?('Çatıdaki '+sh+' kalkan kulesini indir'):'Matematik Bölümü\'nü çökert'
+   barLabel='Matematik Binası';barPct=mhp;barTone='danger';targetLabel=sh>0?'Kalkan Kulesi':'Matematik Bölümü'
+  }else if(campaign.id==='lib_winter'){
+   const remAir=enemies.filter(e=>e.alive&&!e.dying).length,remConv=convoy.filter(c=>c.alive).length
+   objective=remAir+' avcı · '+remConv+' konvoy kaldı'
+   barLabel='Kütüphane';barPct=Math.round(campaign.defendHp);barTone='safe';targetLabel='Kütüphane'
+  }else if(campaign.id==='ring_escort'){
+   const rem=targets.filter(t=>t.alive).length+convoy.filter(c=>c.alive).length
+   objective=rem+' barikat / konvoy kaldı · '+Math.ceil(campaign.timer)+' sn'
+   barLabel='Kalan Süre';barPct=Math.round((campaign.timer/95)*100);barTone=campaign.timer<20?'danger':'accent';targetLabel='Barikat'
+  }else if(campaign.id==='mm_boss'){
+   const remAir=enemies.filter(e=>e.alive&&!e.dying).length
+   const bhp=heliBoss&&heliBoss.alive?Math.round(heliBoss.hp/heliBoss.maxHp*100):0
+   objective=(bhp>0?'Taarruz helikopterini düşür':'Helikopter düştü')+(remAir>0?(' · '+remAir+' eskort'):'')
+   barLabel='MM Helikopteri';barPct=bhp;barTone='danger';targetLabel='MM Kulesi'
+  }
+  return {
+   id:def.id,title:def.title,kind:def.kind,status:campaign.status,
+   objective,barLabel,barPct,barTone,timer:campaign.timer,
+   reward:def.reward,earnedReward:campaign.earnedReward,
+   targetPos:op?[op.x,op.y,op.z]:null,targetLabel
+  }
+ }
+
  function resetAll(){
-  for(let pr of projectiles)scene.remove(pr.m)
-  projectiles.length=0
-  for(let fl of flakShells)scene.remove(fl.m)
-  flakShells.length=0
-  for(let f of flares)scene.remove(f.sp)
-  flares.length=0
-  for(let bh of blackHoles)scene.remove(bh.grp)
-  blackHoles.length=0
-  for(let ib of ionBeams)scene.remove(ib.grp)
-  ionBeams.length=0
-  for(let sl of fallingSlabs)scene.remove(sl.m)
-  fallingSlabs.length=0
-  pendingBlasts.length=0
-  score=0;combo=1;comboTimer=0;waveClearDelay=0;missionIdx=0;missionProg=0
+  score=0;combo=1;comboTimer=0;missionIdx=0;missionProg=0
   upgrades.rapidCannon=upgrades.multiLock=upgrades.nanoRepair=false
-  refillAmmo()
-  spawnWave(1,false)
+  startCampaign(campaign.id)
  }
 
  // Ground FPS Stinger & Laser Airstrike Hooks!
@@ -1639,6 +1966,7 @@ export function createCombatSystem({
 
  return {
   fire,fireFlares,update,drawRadar,resetAll,refillAmmo,damageZone,splashTargets,toggleWingman,
+  startCampaign,getCampaignId:()=>campaign.id,
   fireGroundStinger,callGroundStrike,getAirTargets,
   setWeapon:i=>{weaponIdx=clamp(i,0,WEAPONS.length-1);onStateChange?.()},
   nextWeapon:()=>{weaponIdx=(weaponIdx+1)%WEAPONS.length;onStateChange?.()},
@@ -1650,6 +1978,7 @@ export function createCombatSystem({
    wingmanActive:!!wingman,
    upgrades:{...upgrades},
    mission:{...MISSION_DEFS[missionIdx%MISSION_DEFS.length],prog:missionProg},
+   campaign:getCampaignState(),
    flareReady:flareCd<=0,flareDecoy:flareDecoy>0,
    samIncoming:samMissiles.some(s=>!s.decoy),
    lockedTarget,lockedTargets,

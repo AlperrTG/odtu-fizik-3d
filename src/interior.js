@@ -61,7 +61,7 @@ export function createFizikInterior({ T, scene, mats, colliders, playAudio, onTo
    q.beginPath(); q.moveTo(i, 0); q.lineTo(i, 512); q.moveTo(0, i); q.lineTo(512, i); q.stroke()
   }
   const t = mkTex(q, true, rx, ry)
-  return new T.MeshStandardMaterial({ map: t, roughness: 0.28, metalness: 0.08, envMapIntensity: 0.92 })
+  return new T.MeshStandardMaterial({ map: t, roughness: 0.64, metalness: 0.02, envMapIntensity: 0.42 })
  }
 
  // 1b. Fibrous Wood-Grain PBR Texture (Oak / Warm Amber Teak / Dark Walnut)
@@ -173,8 +173,8 @@ export function createFizikInterior({ T, scene, mats, colliders, playAudio, onTo
  const mSlabRoom = [mCastInt, mCastInt, mTerRoom, mCastInt, mCastInt, mCastInt]
  const mSlabAtrium = [mCastInt, mCastInt, mTerAtrium, mCastInt, mCastInt, mCastInt]
  const mTerKantin = makeTerrazzo(3.2, 2.6, '#c7bfb2')
- const mCarpetAmfi = new T.MeshStandardMaterial({ color: 0x453532, roughness: 0.94 })
- const mCarpetSem = new T.MeshStandardMaterial({ color: 0x3b3d42, roughness: 0.94 })
+ const mCarpetAmfi = makeFabric('#453532', 'rgba(28,18,16,0.28)')
+ const mCarpetSem = makeFabric('#34383e', 'rgba(18,20,24,0.28)')
 
  // --- 2. GEOMETRY & FURNITURE HELPERS (world-space Y!) ---
  function box(x, y, z, w, h, d, mat, ry = 0, cast = true, parent = grp){
@@ -188,9 +188,9 @@ export function createFizikInterior({ T, scene, mats, colliders, playAudio, onTo
   m.position.set(x, y + 0.012, z); m.scale.set(w, 1, d); m.rotation.y = ry
   grp.add(m); return m
  }
- function addLight(x, y, z, col = 0xffe4b8, intensity = 9, dist = 16){
-  const pl = new T.PointLight(col, intensity, dist, 1.45)
-  pl.position.set(x, y, z); grp.add(pl); return pl
+ function addLight(x, y, z, col = 0xffe4b8, intensity = 9, dist = 18){
+  const pl = new T.PointLight(col, intensity * 0.56, dist + 4, 1.12)
+  pl.position.set(x, y - 0.52, z); grp.add(pl); return pl
  }
 
  // Iconic slide13_0 warm reddish-amber slatted built-in bench
@@ -373,13 +373,40 @@ export function createFizikInterior({ T, scene, mats, colliders, playAudio, onTo
   for (const s of [-0.75, 0.75]) box(x + Math.cos(ry) * s, y + 0.34, z - Math.sin(ry) * s, 0.025, 0.28, 0.025, mSteel, 0, false)
  }
 
- // Lab oscilloscope with glowing green waveform
+ // Shared detailed CRT oscilloscope front panel texture (graticule, sine trace, rotary knobs, BNC jacks)
+ const oscQ = mkCtx(256, 160)
+ oscQ.fillStyle = '#c8c3b8'; oscQ.fillRect(0, 0, 256, 160)
+ oscQ.strokeStyle = '#5c5952'; oscQ.lineWidth = 4; oscQ.strokeRect(4, 4, 248, 152)
+ oscQ.fillStyle = '#25292c'; oscQ.fillRect(14, 16, 134, 108)
+ oscQ.fillStyle = '#0e281b'; oscQ.fillRect(20, 22, 122, 96)
+ oscQ.strokeStyle = 'rgba(84,180,120,0.25)'; oscQ.lineWidth = 1
+ for (let gx = 20; gx <= 142; gx += 15.25){ oscQ.beginPath(); oscQ.moveTo(gx, 22); oscQ.lineTo(gx, 118); oscQ.stroke() }
+ for (let gy = 22; gy <= 118; gy += 16){ oscQ.beginPath(); oscQ.moveTo(20, gy); oscQ.lineTo(142, gy); oscQ.stroke() }
+ oscQ.strokeStyle = '#4de88c'; oscQ.lineWidth = 2.6; oscQ.beginPath()
+ for (let x = 0; x <= 118; x++){
+  const y = 70 - Math.sin(x * 0.14) * 28 * Math.exp(-Math.pow((x - 59) / 68, 2))
+  if (x === 0) oscQ.moveTo(22 + x, y); else oscQ.lineTo(22 + x, y)
+ }
+ oscQ.stroke()
+ for (const [kx, ky, kr] of [[176, 44, 14], [218, 44, 14], [176, 86, 12], [218, 86, 12]]){
+  oscQ.fillStyle = '#24272a'; oscQ.beginPath(); oscQ.arc(kx, ky, kr, 0, tau); oscQ.fill()
+  oscQ.strokeStyle = '#8b8d8e'; oscQ.lineWidth = 1.5; oscQ.stroke()
+  oscQ.strokeStyle = '#f0ece4'; oscQ.lineWidth = 2; oscQ.beginPath(); oscQ.moveTo(kx, ky); oscQ.lineTo(kx + kr * 0.65, ky - kr * 0.45); oscQ.stroke()
+ }
+ for (const bx of [168, 198, 226]){
+  oscQ.fillStyle = '#7c8082'; oscQ.beginPath(); oscQ.arc(bx, 124, 6, 0, tau); oscQ.fill()
+  oscQ.fillStyle = '#181a1c'; oscQ.beginPath(); oscQ.arc(bx, 124, 2.5, 0, tau); oscQ.fill()
+ }
+ oscQ.fillStyle = '#333638'; oscQ.font = '700 10px monospace'; oscQ.fillText('CH1   CH2   TRIG', 158, 144)
+ oscQ.fillStyle = '#404448'; oscQ.fillText('20 MHz OSCILLOSCOPE', 18, 142)
+ const mOscFace = new T.MeshStandardMaterial({ map: mkTex(oscQ, true), roughness: 0.42, metalness: 0.18 })
+ const mOscBody = new T.MeshStandardMaterial({ color: 0xd4cec2, roughness: 0.56, metalness: 0.15 })
  function addOscilloscope(x, y, z, ry = 0){
   const g = new T.Group(); g.position.set(x, y, z); g.rotation.y = ry
-  box(0, 0.14, 0, 0.36, 0.24, 0.28, mWhite, 0, true, g)
-  box(-0.07, 0.15, 0.142, 0.16, 0.12, 0.01, new T.MeshBasicMaterial({ color: 0x0b2a18 }), 0, false, g)
-  box(-0.07, 0.15, 0.148, 0.14, 0.018, 0.006, new T.MeshBasicMaterial({ color: 0x3cff84 }), 0.18, false, g)
-  for (let k = 0; k < 4; k++) box(0.08 + (k % 2) * 0.06, 0.10 + Math.floor(k / 2) * 0.08, 0.145, 0.03, 0.03, 0.02, mDark, 0, false, g)
+  box(0, 0.13, 0, 0.38, 0.24, 0.28, mOscBody, 0, true, g)
+  box(0, 0.255, 0, 0.34, 0.015, 0.24, mDark, 0, false, g)
+  const face = new T.Mesh(new T.PlaneGeometry(0.35, 0.215), mOscFace)
+  face.position.set(0, 0.13, 0.142); g.add(face)
   grp.add(g)
  }
 
@@ -559,14 +586,35 @@ export function createFizikInterior({ T, scene, mats, colliders, playAudio, onTo
     grp.add(it)
    }
   }
-  // Brass tea semaver (with lid knob, porcelain teapot & spout) + detailed espresso machine
-  const sem = new T.Mesh(new T.CylinderGeometry(0.18, 0.16, 0.58, 12), mBrass); sem.position.set(-8.55, YG + 1.38, kz - 0.8); grp.add(sem)
-  const pot = new T.Mesh(new T.SphereGeometry(0.105, 10, 8), mWhite); pot.position.set(-8.55, YG + 1.75, kz - 0.8); grp.add(pot)
-  box(-8.36, YG + 1.24, kz - 0.8, 0.08, 0.03, 0.03, mDark, 0, false)
+  // Brass tea semaver (base rim, lid, porcelain teapot with lid/handle/spout, faucet) + detailed espresso machine
+  const semBase = new T.Mesh(new T.CylinderGeometry(0.19, 0.21, 0.08, 16), mBronze); semBase.position.set(-8.55, YG + 1.11, kz - 0.8); grp.add(semBase)
+  const sem = new T.Mesh(new T.CylinderGeometry(0.17, 0.16, 0.52, 16), mBrass); sem.position.set(-8.55, YG + 1.40, kz - 0.8); grp.add(sem)
+  const semRim = new T.Mesh(new T.CylinderGeometry(0.185, 0.185, 0.04, 16), mBronze); semRim.position.set(-8.55, YG + 1.66, kz - 0.8); grp.add(semRim)
+  for (const sz of [-0.99, -0.61]) box(-8.55, YG + 1.44, kz + sz, 0.04, 0.14, 0.04, mDark, 0, false)
+  const pot = new T.Mesh(new T.SphereGeometry(0.105, 14, 10), mWhite); pot.scale.set(1.05, 0.78, 1.05); pot.position.set(-8.55, YG + 1.75, kz - 0.8); grp.add(pot)
+  const potLid = new T.Mesh(new T.CylinderGeometry(0.065, 0.075, 0.025, 12), mBronze); potLid.position.set(-8.55, YG + 1.83, kz - 0.8); grp.add(potLid)
+  const potH = new T.Mesh(new T.TorusGeometry(0.055, 0.014, 6, 10, pi), mWhite); potH.position.set(-8.65, YG + 1.75, kz - 0.8); potH.rotation.z = pi / 2; grp.add(potH)
+  box(-8.44, YG + 1.77, kz - 0.8, 0.07, 0.022, 0.022, mWhite, 0.35, false)
+  box(-8.36, YG + 1.24, kz - 0.8, 0.09, 0.025, 0.025, mBronze, 0, false)
+  box(-8.33, YG + 1.28, kz - 0.8, 0.025, 0.055, 0.025, mDark, 0, false)
   box(-8.55, YG + 1.32, kz - 1.55, 0.54, 0.48, 0.68, mSteel)
-  box(-8.27, YG + 1.26, kz - 1.55, 0.03, 0.30, 0.58, mDark, 0, false)
-  box(-8.22, YG + 1.12, kz - 1.55, 0.14, 0.04, 0.60, mChrome, 0, false)
-  for (const ez of [-1.70, -1.40]) box(-8.18, YG + 1.32, kz + ez, 0.16, 0.03, 0.03, mDark, 0, false)
+  box(-8.55, YG + 1.58, kz - 1.55, 0.50, 0.04, 0.64, mBronze) // cup-warmer rail
+  for (let mc = -1; mc <= 1; mc++){
+   const mug = new T.Mesh(new T.CylinderGeometry(0.036, 0.03, 0.075, 10), mWhite); mug.position.set(-8.52, YG + 1.64, kz - 1.55 + mc * 0.14); grp.add(mug)
+  }
+  box(-8.27, YG + 1.28, kz - 1.55, 0.03, 0.32, 0.58, mDark, 0, false)
+  box(-8.22, YG + 1.11, kz - 1.55, 0.14, 0.035, 0.60, mChrome, 0, false)
+  for (const ez of [-1.70, -1.40]){
+   const grpH = new T.Mesh(new T.CylinderGeometry(0.045, 0.04, 0.05, 10), mChrome); grpH.position.set(-8.24, YG + 1.34, kz + ez); grp.add(grpH)
+   box(-8.15, YG + 1.32, kz + ez, 0.14, 0.024, 0.024, mDark, 0, false)
+  }
+  const eGauge = new T.Mesh(new T.CylinderGeometry(0.032, 0.032, 0.02, 10), mWhite); eGauge.rotation.z = pi / 2; eGauge.position.set(-8.26, YG + 1.48, kz - 1.55); grp.add(eGauge)
+  // Walnut wall shelf with tea canisters & ceramic mugs behind counter
+  box(-9.76, YG + 1.72, kz + 1.95, 0.28, 0.04, 1.15, mWalnut)
+  for (let k = 0; k < 4; k++){
+   const can = new T.Mesh(new T.CylinderGeometry(0.065, 0.065, 0.18, 10), k % 2 ? mRed : mBronze)
+   can.position.set(-9.74, YG + 1.83, kz + 1.55 + k * 0.24); grp.add(can)
+  }
   // Chalkboard menu on west wall
   const mq = mkCtx(512, 256)
   mq.fillStyle = '#191d1c'; mq.fillRect(0, 0, 512, 256); mq.strokeStyle = '#c88c42'; mq.lineWidth = 10; mq.strokeRect(5, 5, 502, 246)
@@ -587,6 +635,7 @@ export function createFizikInterior({ T, scene, mats, colliders, playAudio, onTo
   // Warm pendant lamps & 3 round bistro tables with crimson/wood chairs
   for (const [tx, tz] of [[-4.2, 5.2], [-3.8, 7.8], [-6.2, 8.0]]){
    const top = new T.Mesh(new T.CylinderGeometry(0.56, 0.56, 0.05, 16), mOak); top.position.set(tx, YG + 0.74, tz); top.castShadow = true; grp.add(top)
+   const cup = new T.Mesh(new T.CylinderGeometry(0.038, 0.032, 0.075, 10), mWhite); cup.position.set(tx + 0.16, YG + 0.80, tz - 0.10); grp.add(cup)
    const ped = new T.Mesh(new T.CylinderGeometry(0.045, 0.045, 0.72, 8), mDark); ped.position.set(tx, YG + 0.36, tz); grp.add(ped)
    const foot = new T.Mesh(new T.CylinderGeometry(0.26, 0.28, 0.04, 12), mDark); foot.position.set(tx, YG + 0.02, tz); grp.add(foot)
    addAO(tx, YG, tz, 1.35, 1.35)
@@ -886,8 +935,12 @@ export function createFizikInterior({ T, scene, mats, colliders, playAudio, onTo
   addPoster(SX - 3.0, fy + 2.15, 40.32, pi, 'FEZA GÜRSEY', '1921 – 1992', 'SU(6) · E₆ · ODTÜ Fizik', 'ψ → exp(iγ₅α) ψ', '#1c2c3c', 1.05, 1.38)
   addPoster(SX, fy + 2.15, 40.32, pi, 'ERDAL İNÖNÜ', '1926 – 2007', 'İnönü-Wigner · Kurucu', '[J, P] → 0', '#362124', 1.15, 1.48)
   addPoster(SX + 3.0, fy + 2.15, 40.32, pi, 'CAVİT ERGİNSOY', '1924 – 1967', 'Katıhal · Kanal Olayı', 'nᵢ → e⁻ + h⁺', '#1f332c', 1.05, 1.38)
-  // Low mid-century credenza cabinet under the tribute posters (slide17_0!)
+  // Low mid-century credenza cabinet under the tribute posters with curated books & desk lamp
   box(SX, fy + 0.44, 39.8, 3.8, 0.86, 0.58, mWalnut)
+  box(SX, fy + 0.885, 39.8, 3.88, 0.04, 0.62, mOak)
+  for (let b = 0; b < 3; b++) box(SX - 1.25, fy + 0.925 + b * 0.038, 39.78, 0.28 - b * 0.02, 0.032, 0.22, b === 0 ? mCrimson : b === 1 ? mCharcoal : mAmber, b * 0.08, false)
+  for (let b = 0; b < 4; b++) box(SX + 1.05 + b * 0.048, fy + 1.04, 39.78, 0.038, 0.26, 0.20, b % 2 ? mCharcoal : mCrimson, 0, false)
+  box(SX, fy + 0.99, 39.76, 0.36, 0.20, 0.04, mBronze, 0, false) // framed archival photograph stand
   addAO(SX, fy, 39.8, 4.1, 0.85)
   addPottedFicus(T, grp, -55.4, fy + 0.01, 39.2, 1.25)
   addPottedFicus(T, grp, -45.5, fy + 0.01, 39.2, 1.25)
@@ -957,16 +1010,21 @@ export function createFizikInterior({ T, scene, mats, colliders, playAudio, onTo
    puzzleSolved = true
    onEarnPoints?.(400)
    playAudio?.('fanfare')
-   onToast?.('🔬 OPTİK LAZER DENEYİ BAŞARILI! (+400 PUAN HANGARA EKLENDİ!)', false, 3.5)
+   onToast?.('Optik lazer deneyi tamamlandı (+400 puan)', false, 3.2)
   }
  }
  updateLaser()
 
- // Interactive Van de Graaff Electrostatic Generator ([V] fires 250kV arcs!)
+ // Interactive Van de Graaff Electrostatic Generator (flanged base, control panel, acrylic column)
  const vx = -48.3, vz = 28.5
- box(vx, fy2 + 0.48, vz, 0.78, 0.94, 0.78, mDark)
- const vdgCol = new T.Mesh(new T.CylinderGeometry(0.11, 0.11, 1.15, 14), mWhite); vdgCol.position.set(vx, fy2 + 1.52, vz); grp.add(vdgCol)
- const vdgDome = new T.Mesh(new T.SphereGeometry(0.42, 20, 16), mChrome); vdgDome.position.set(vx, fy2 + 2.30, vz); grp.add(vdgDome)
+ box(vx, fy2 + 0.05, vz, 0.96, 0.10, 0.96, mBronze)
+ box(vx, fy2 + 0.50, vz, 0.74, 0.86, 0.74, mDark)
+ box(vx, fy2 + 0.56, vz - 0.375, 0.44, 0.28, 0.02, mSteel, 0, false)
+ box(vx - 0.10, fy2 + 0.56, vz - 0.39, 0.12, 0.10, 0.015, mOscFace, 0, false)
+ const vdgCollar = new T.Mesh(new T.CylinderGeometry(0.20, 0.24, 0.10, 16), mChrome); vdgCollar.position.set(vx, fy2 + 0.97, vz); grp.add(vdgCollar)
+ const vdgBelt = new T.Mesh(new T.BoxGeometry(0.09, 1.12, 0.025), mPlaid); vdgBelt.position.set(vx, fy2 + 1.54, vz); grp.add(vdgBelt)
+ const vdgCol = new T.Mesh(new T.CylinderGeometry(0.125, 0.125, 1.15, 16), mGlassTable); vdgCol.position.set(vx, fy2 + 1.54, vz); grp.add(vdgCol)
+ const vdgDome = new T.Mesh(new T.SphereGeometry(0.42, 22, 18), mChrome); vdgDome.position.set(vx, fy2 + 2.30, vz); grp.add(vdgDome)
  addAO(vx, fy2, vz, 1.25, 1.25)
  const vdgSparks = []
  const sparkMat = new T.LineBasicMaterial({ color: 0x7ceeff, transparent: true, opacity: 0.95 })
@@ -983,17 +1041,24 @@ export function createFizikInterior({ T, scene, mats, colliders, playAudio, onTo
   }
  }
 
- // Stainless-steel Vacuum Cryostat Chamber + Instrumentation Rack + Laser Chalkboard
- const cryo = new T.Mesh(new T.CylinderGeometry(0.58, 0.62, 2.25, 20), mChrome); cryo.position.set(-54.0, fy2 + 1.14, 28.5); cryo.castShadow = true; grp.add(cryo)
- const cryoTop = new T.Mesh(new T.CylinderGeometry(0.72, 0.72, 0.14, 20), mSteel); cryoTop.position.set(-54.0, fy2 + 2.30, 28.5); grp.add(cryoTop)
- for (const ry of [0.45, 1.25, 1.95]){
-  const flg = new T.Mesh(new T.CylinderGeometry(0.66, 0.66, 0.08, 20), mDark); flg.position.set(-54.0, fy2 + ry, 28.5); grp.add(flg)
+ // Stainless-steel Vacuum Cryostat Chamber + Instrumentation Rack + Wall Equipment Cabinet
+ const mBrushed = new T.MeshStandardMaterial({ color: 0xb4bcc0, roughness: 0.34, metalness: 0.72 })
+ const cryo = new T.Mesh(new T.CylinderGeometry(0.56, 0.60, 2.25, 22), mBrushed); cryo.position.set(-54.0, fy2 + 1.14, 28.5); cryo.castShadow = true; grp.add(cryo)
+ const cryoTop = new T.Mesh(new T.CylinderGeometry(0.70, 0.70, 0.14, 22), mSteel); cryoTop.position.set(-54.0, fy2 + 2.30, 28.5); grp.add(cryoTop)
+ for (const ry of [0.42, 1.24, 1.94]){
+  const flg = new T.Mesh(new T.CylinderGeometry(0.65, 0.65, 0.08, 22), mBronze); flg.position.set(-54.0, fy2 + ry, 28.5); grp.add(flg)
  }
- const gauge = new T.Mesh(new T.CylinderGeometry(0.11, 0.11, 0.06, 12), mScreen); gauge.position.set(-53.40, fy2 + 1.58, 28.1); gauge.rotation.z = pi / 2; grp.add(gauge)
- box(-54.0, fy2 + 2.65, 28.5, 0.12, 0.60, 0.12, mSteel)
+ const vpRim = new T.Mesh(new T.CylinderGeometry(0.13, 0.13, 0.07, 14), mDark); vpRim.position.set(-53.42, fy2 + 1.58, 28.1); vpRim.rotation.z = pi / 2; grp.add(vpRim)
+ const gauge = new T.Mesh(new T.CylinderGeometry(0.095, 0.095, 0.08, 14), mWhite); gauge.position.set(-53.40, fy2 + 1.58, 28.1); gauge.rotation.z = pi / 2; grp.add(gauge)
+ box(-54.0, fy2 + 2.65, 28.5, 0.10, 0.60, 0.10, mSteel)
  addAO(-54.0, fy2, 28.5, 1.7, 1.7)
  box(-54.2, fy2 + 1.05, 19.5, 0.85, 2.08, 0.85, mDark)
- for (let k = 0; k < 4; k++) box(-53.75, fy2 + 0.45 + k * 0.42, 19.5, 0.03, 0.26, 0.68, k % 2 ? mScreen : mSteel, 0, false)
+ for (let k = 0; k < 4; k++) box(-53.75, fy2 + 0.45 + k * 0.42, 19.5, 0.03, 0.26, 0.68, k % 2 ? mOscFace : mSteel, 0, false)
+ // Steel optical storage cabinet along south-west wall + laser safety sign
+ box(-55.7, fy2 + 1.02, 35.0, 0.72, 2.04, 2.2, mDark)
+ box(-55.32, fy2 + 1.02, 35.0, 0.04, 1.90, 2.04, mSteel)
+ addAO(-55.7, fy2, 35.0, 1.1, 2.5)
+ addPoster(-46.8, fy2 + 2.15, 40.32, pi, 'SINIF 3B LAZER', '632.8 nm · He-Ne', 'LAB-21 Optik Güvenlik', 'Koruyucu gözlük takın', '#2a1c1a', 0.92, 1.18)
  addStudyTable(-47.4, fy2, 18.0, 2.2, 1.0, 0, { laptop: true })
  addOscilloscope(-46.8, fy2 + 0.78, 18.0, pi)
  const l2Board = new T.Mesh(new T.PlaneGeometry(4.8, 2.0), new T.MeshStandardMaterial({ map: boardTex, roughness: 0.84 }))
@@ -1026,6 +1091,8 @@ export function createFizikInterior({ T, scene, mats, colliders, playAudio, onTo
   const sBoard = new T.Mesh(new T.PlaneGeometry(5.0, 2.05), new T.MeshStandardMaterial({ map: boardTex, roughness: 0.84 }))
   sBoard.position.set(SX, fy + 2.15, 29.26); sBoard.rotation.y = pi; grp.add(sBoard)
   box(SX + 1.8, fy + 0.58, 27.6, 0.78, 1.16, 0.65, mWalnut)
+  box(SX + 1.8, fy + 1.19, 27.58, 0.84, 0.06, 0.72, mOak)
+  const mic = new T.Mesh(new T.CylinderGeometry(0.01, 0.014, 0.34, 8), mDark); mic.position.set(SX + 1.65, fy + 1.36, 27.72); mic.rotation.x = 0.28; grp.add(mic)
   addPoster(SX - 3.6, fy + 2.15, 29.26, pi, 'CAVİT ERGİNSOY', '1924 – 1967', 'ODTÜ Fizik · Kuramsal', 'E(k) = ℏ²k²/2m*', '#1f332c')
   addPoster(SX + 3.6, fy + 2.15, 29.26, pi, 'FEZA GÜRSEY', '1921 – 1992', 'ODTÜ · Yale · Wigner', 'E₆ ⊃ SU(3)³', '#1c2c3c')
   // Theoretical Physics Discussion Lounge south of seminar wall (z: 31..40, inspired by slide17_0!)
@@ -1050,20 +1117,23 @@ export function createFizikInterior({ T, scene, mats, colliders, playAudio, onTo
   addOfficeDoor(-56.42, fy, 6.2, pi / 2, '401', 'ASTROFİZİK & KOZMOLOJİ')
   addOfficeDoor(-56.42, fy, 9.2, pi / 2, '402', 'GÖZLEMEVİ GRUBU')
   addHangSign(SX, fy + 3.25, 11.4, 0, '4. KAT · ASTROFİZİK & GÖZLEM GALERİSİ', 3.1)
-  // Animated Rotating 3D Bohr Atom Sculpture on Brutalist Pedestal
+  // Refined Brushed-Brass & Oxidized-Bronze Armillary / Bohr Sculpture on Brutalist Pedestal
   box(SX, fy + 0.56, 22.0, 1.15, 1.12, 1.15, mCastInt)
   box(SX, fy + 1.15, 22.0, 1.24, 0.06, 1.24, mBronze)
-  const atomRod = new T.Mesh(new T.CylinderGeometry(0.025, 0.035, 0.86, 10), mChrome); atomRod.position.set(SX, fy + 1.60, 22.0); grp.add(atomRod)
+  const atomRod = new T.Mesh(new T.CylinderGeometry(0.025, 0.035, 0.86, 10), mBronze); atomRod.position.set(SX, fy + 1.60, 22.0); grp.add(atomRod)
   addAO(SX, fy, 22.0, 1.65, 1.65)
+  const mCopper = new T.MeshStandardMaterial({ color: 0x9c4a2d, roughness: 0.34, metalness: 0.76 })
+  const mRingBrass = new T.MeshStandardMaterial({ color: 0xc8a458, roughness: 0.30, metalness: 0.82 })
+  const mRingSteel = new T.MeshStandardMaterial({ color: 0x6c7276, roughness: 0.32, metalness: 0.80 })
   atomPivot = new T.Group(); atomPivot.position.set(SX, fy + 2.05, 22.0); grp.add(atomPivot)
-  atomPivot.add(new T.Mesh(new T.SphereGeometry(0.24, 16, 14), new T.MeshBasicMaterial({ color: 0xff5838 })))
+  atomPivot.add(new T.Mesh(new T.SphereGeometry(0.20, 20, 16), mCopper))
   for (let i = 0; i < 3; i++){
    const rg = new T.Group(); rg.rotation.set(i * pi / 3, 0.4 * i, i * 0.7)
-   const tr = new T.Mesh(new T.TorusGeometry(0.68, 0.02, 8, 32), mScreen)
-   const el = new T.Mesh(new T.SphereGeometry(0.068, 10, 8), mGlowWarm); el.position.x = 0.68
+   const tr = new T.Mesh(new T.TorusGeometry(0.68, 0.016, 10, 40), i === 1 ? mRingSteel : mRingBrass)
+   const el = new T.Mesh(new T.SphereGeometry(0.048, 12, 10), mBrass); el.position.x = 0.68
    rg.add(tr, el); atomPivot.add(rg); atomRings.push(rg)
   }
-  // Brass Equatorial Refracting Telescope beside panoramic east courtyard window!
+  // Brass Equatorial Refracting Telescope with fork mount, counterweight & finder scope
   const tx = -46.8, tz = 31.5
   for (let i = 0; i < 3; i++){
    const a = (i / 3) * tau
@@ -1071,8 +1141,15 @@ export function createFizikInterior({ T, scene, mats, colliders, playAudio, onTo
    leg.position.set(tx + Math.cos(a) * 0.34, fy + 0.72, tz + Math.sin(a) * 0.34)
    leg.rotation.set(Math.sin(a) * 0.36, 0, -Math.cos(a) * 0.36); grp.add(leg)
   }
-  const tube = new T.Mesh(new T.CylinderGeometry(0.11, 0.14, 2.25, 16), mBrass)
-  tube.position.set(tx, fy + 1.82, tz); tube.rotation.set(0.55, 0.6, 0.35); grp.add(tube)
+  const eqHead = new T.Mesh(new T.CylinderGeometry(0.12, 0.14, 0.24, 14), mBronze); eqHead.position.set(tx, fy + 1.52, tz); grp.add(eqHead)
+  const cwBar = new T.Mesh(new T.CylinderGeometry(0.018, 0.018, 0.45, 8), mSteel); cwBar.position.set(tx - 0.16, fy + 1.44, tz - 0.10); cwBar.rotation.z = 0.9; grp.add(cwBar)
+  const cw = new T.Mesh(new T.CylinderGeometry(0.085, 0.085, 0.09, 12), mDark); cw.position.set(tx - 0.32, fy + 1.32, tz - 0.10); cw.rotation.z = 0.9; grp.add(cw)
+  const tGrp = new T.Group(); tGrp.position.set(tx, fy + 1.82, tz); tGrp.rotation.set(0.55, 0.6, 0.35)
+  tGrp.add(new T.Mesh(new T.CylinderGeometry(0.105, 0.135, 2.25, 18), mBrass))
+  const dew = new T.Mesh(new T.CylinderGeometry(0.15, 0.142, 0.34, 18), mBronze); dew.position.y = -1.24; tGrp.add(dew)
+  const eye = new T.Mesh(new T.CylinderGeometry(0.045, 0.07, 0.28, 12), mDark); eye.position.y = 1.24; tGrp.add(eye)
+  const finder = new T.Mesh(new T.CylinderGeometry(0.028, 0.032, 0.72, 10), mBronze); finder.position.set(0.16, 0.25, 0.08); tGrp.add(finder)
+  grp.add(tGrp)
   addAO(tx, fy, tz, 1.4, 1.4)
   // Study tables & slide17_0 framed deep-space galaxy posters
   addStudyTable(-53.2, fy, 32.0, 2.4, 1.1, pi / 2, { lamp: true, laptop: true })
@@ -1165,7 +1242,7 @@ export function createFizikInterior({ T, scene, mats, colliders, playAudio, onTo
  function nextSlide(){
   slideIdx = (slideIdx + 1) % SLIDES.length
   drawBoard(); playAudio?.('lock')
-  onToast?.('📋 TAHTA: ' + SLIDES[slideIdx].title, false, 2.0)
+  onToast?.('Tahta: ' + SLIDES[slideIdx].title, false, 1.8)
  }
  function rotateMirror(){
   mirrorAngle = ((mirrorAngle + 0.12 + pi / 2) % pi) - pi / 2
@@ -1174,7 +1251,7 @@ export function createFizikInterior({ T, scene, mats, colliders, playAudio, onTo
  }
  function triggerVDG(){
   fireVDGSpark(); playAudio?.('emp')
-  onToast?.('⚡ VAN DE GRAAFF JENERATÖRÜ · 250.000 VOLT DEŞARJ!', false, 1.8)
+  onToast?.('Van de Graaff · 250.000 V deşarj', false, 1.8)
  }
 
  let vdgAutoT = 0
@@ -1210,9 +1287,9 @@ export function createFizikInterior({ T, scene, mats, colliders, playAudio, onTo
    activeFloor = fl === 0 ? 'Z' : String(fl)
   }
   const hint = inOptics
-   ? (puzzleSolved ? '🔬 LAB-21 OPTİK · [F] Tahta · [G] Ayna (Hizalandı ✓) · [V] Van de Graaff' : '🔬 LAB-21 OPTİK · [F] Tahta · [G] Aynayı Döndür (+400P) · [V] Van de Graaff')
-   : inP1 ? '🎓 P1 BÜYÜK AMFİ · [F] Tahta Slaytı Değiştir · Sol menüden tüm katlara geç!'
-   : inBoard ? '🏛 CAVİT ERGİNSOY SEMİNER · [F] Tahta Slaytı Değiştir' : ''
+   ? (puzzleSolved ? 'LAB-21 Optik · [F] Tahta · [G] Ayna (Hizalandı) · [V] Van de Graaff' : 'LAB-21 Optik · [F] Tahta · [G] Aynayı döndür (+400 puan) · [V] Van de Graaff')
+   : inP1 ? 'P1 Büyük Amfi · [F] Tahta slaytını değiştir · Sol menüden tüm katlara geç'
+   : inBoard ? 'Cavit Erginsoy Seminer Salonu · [F] Tahta slaytını değiştir' : ''
   return { insideBuilding, inLab, inOptics, activeFloor, hint }
  }
 

@@ -1,24 +1,38 @@
-# ✈ Fizik Bölümü · 3D Uçuş, Fizik Lab & Kampüs Gezinti Oyunu
+# Fizik Bölümü — 3D Kampüs Gezintisi, Görevler ve Uçuş Simülasyonu
 
-**🎮 Tarayıcıdan Hemen Oyna (GitHub Pages):** https://alperrtg.github.io/odtu-fizik-3d/  
-**🤖 AI-Made:** Bu oyun yapay zekâ (AI) ile geliştirilmiş açık kaynaklı bir 3D projedir.
+**Tarayıcıdan Hemen Oyna (GitHub Pages):** https://alperrtg.github.io/odtu-fizik-3d/  
+**AI-Made:** Bu oyun yapay zekâ (AI) ile geliştirilmiş açık kaynaklı bir 3D projedir.
 
 Three.js ile sıfırdan hazırlanmış, hiçbir harici sunucu veya kurulum gerektirmeyen **tek dosyalık (`index.html`) 3D tarayıcı oyunu ve mimari gezinti simülasyonu**.
 
-> **⚠ ÖNEMLİ BİLGİLENDİRME & SORUMLULUK REDDİ**
+> **Önemli bilgilendirme ve sorumluluk reddi**
 > - Bu proje **yapay zekâ (AI-Made) ile oluşturulmuş, tamamen kurgusal ve yalnızca eğlence amaçlı** açık kaynaklı bir 3D oyundur.
 > - **Gerçek kişi, topluluk veya kurumlarla hiçbir resmi ilgisi, bağlantısı veya temsiliyeti yoktur.**
-> - Herhangi bir kişiye, yapıya veya kuruma **zarar verme amacı kesinlikle taşımaz**; oyun içindeki tüm efektler ve mekanikler yalnızca sanal oyun eğlencesi içindir.
+> - Herhangi bir kişiye, yapıya veya kuruma **zarar verme amacı kesinlikle taşımaz**; oyun içindeki tüm görevler, efektler ve mekanikler yalnızca sanal oyun eğlencesi içindir.
 
 ---
 
-## 🎮 Özellikler
+## Özellikler
 
-### 1. Canlı 3D Hangar & Puanla İlerleme Ekonomisi
-- Başlangıçta **Avcı Uçağı**, **Klasik Kamuflaj** ve **Beyaz Duman** açık gelir.
-- Savaşta topladığın puanlarla (`localStorage` kayıtlı) **Bombardıman (3× halı bombardımanı)**, **Taarruz Helikopteri (gerçek hover fiziği)**, **6 farklı boyama** (*ODTÜ Bordo-Beyaz, Türk Yıldızları, SoloTürk Altın, Gece Hayaleti, Neon Siber*), **gökkuşağı dahil 6 duman rengi** ve **4 performans modifiyesi** (*Süper Turbo, Titanyum Zırh, Çift Namlu, Akrobasi Kanat*) açabilirsin.
+### 1. Canlı 3D Hangar, Görev Seçimi ve Puanla İlerleme
+Hangar ekranı **Görevler** ve **Uçak & Modifiye** olmak üzere iki sekmeden oluşur; puanlar (`localStorage` kayıtlı) görev tamamladıkça, hedef vurdukça veya `LAB-21` optik bulmacasını çözdükçe (`+400 puan`) birikir:
+- **6 Oynanabilir Görev (Hangar'dan seçilir ve puanla açılır):**
+  - **Serbest Devriye** *(Açık)* — Dalga bazlı klasik kampüs çatışması ve dönüşümlü yan hedefler.
+  - **Sadi Hoca'yı Koru** *(Açık · `+750 puan`)* — P1 Büyük Amfi'de ders sürerken iki dalga halinde yaklaşan 6 haydut İHA'yı amfi savunması düşmeden indir (dost ateşi korumalı).
+  - **MATH 119'un İntikamı** *(Açık · `+850 puan`)* — Matematik Bölümü çatısındaki 3 kalkan kulesini (`ε-δ`) indir, kalkanı kır ve tüm 3D binayı enkaza çökert.
+  - **Kütüphane Nöbeti** *(`400 puan` · `+1000 puan`)* — Otomatik kar ve akşam atmosferinde 24/7 açık ODTÜ Kütüphanesi'ne Alle üzerinden yönelen 4 avcı ve 2 konvoyu durdur.
+  - **08:40 Ring Eskortu** *(`600 puan` · `+1100 puan`)* — 95 saniye içinde 3 hareketli konvoyu ve 4 uçaksavar/radar barikatını temizleyip Ring hattını aç.
+  - **MM Kulesi: Final** *(`850 puan` · `+1500 puan`)* — 10 katlı Merkez Mühendislik Kulesi üzerinde üslenen zırhlı taarruz helikopterini ve 2 eskort avcıyı düşür.
+- **Uçak, Boyama ve Modifiyeler:** Başlangıçta **Avcı Uçağı**, **Klasik Kamuflaj** ve **Beyaz Duman** açık gelir. Puanlarla **Bombardıman (3×)**, **Taarruz Helikopteri**, 6 boyama (*ODTÜ Bordo-Beyaz, Türk Yıldızları, SoloTürk Altın, Gece Hayaleti, Neon Siber*), 6 duman rengi ve 4 modifiye (*Süper Turbo, Titanyum Zırh, Çift Namlu, Akrobasi Kanat*) açılabilir.
+- **Yalın Mimari Arayüz:** Açılış ekranı, Hangar, uçuş HUD'u ve kat seçicisi tek tip mat koyu antrasit + ODTÜ kırmızısı tasarım diline, tek renk SVG ikonlara ve 3D/2D hedef işaretleyicilerine sahiptir.
 
-![3D Hangar Ekranı](screenshots/hangar.png)
+| Hangar · Görev Seçimi | Hangar · Uçak & Modifiye |
+|---|---|
+| ![Hangar Görevler](screenshots/hangar.png) | ![Hangar Uçak](screenshots/hangar_craft.png) |
+
+| Sadi Hoca'yı Koru (P1 Amfi) | MATH 119'un İntikamı (Matematik Bölümü) |
+|---|---|
+| ![Sadi Hoca Görevi](screenshots/mission_sadi.png) | ![MATH 119 Görevi](screenshots/mission_math119.png) |
 
 ### 2. Hava Muharebesi, Sınırlı Cephane & 10 Farklı Mühimmat
 - **10 Mühimmat:** `20mm Top`, `Çoklu Kilit Güdümlü Füze (2–4×)`, `Sismik Delici`, `Misket Napalm`, `EMP Şok`, `Kriyo Buz (2× kırılma kombosu)`, `Paraşütlü Varil`, `Topçu İşareti`, **`Kara Delik Bombası`** ve **`Yörünge İyon Lazeri`**.
@@ -28,7 +42,7 @@ Three.js ile sıfırdan hazırlanmış, hiçbir harici sunucu veya kurulum gerek
 
 ![Gece Baskını Projektörleri](screenshots/night_raid.png)
 
-### 3. ⚛ Fizik Lab Kontrol Paneli, Dinamik Hava & 3D Kampüs Hortumu
+### 3. Fizik Kontrol Paneli, Dinamik Hava ve 3D Kampüs Hortumu
 - **Canlı Yerçekimi (`-0.30g` → `2.50g`) & Zaman Akışı (`0.15×` → `2.00×`):** Tek tıkla Dünya, Ay (`0.16g`), Ters Yerçekimi veya Matrix (`0.2×`) ağır çekim!
 - **3D Kampüs Hortumu (Tornado):** Kampüste gezinen, yakındaki arabaları, cipi ve **kendi uçağını** içine çekip savuran dev 3D hortum.
 - **Dinamik Hava & Optikler:** `N` ile 3D Yağmur/Şimşek, `I` ile **ODTÜ Kışı (Kar Fırtınası)**, `L` ile **FLIR Termal** & **NVG Gece Görüşü**.
@@ -73,9 +87,9 @@ Three.js ile sıfırdan hazırlanmış, hiçbir harici sunucu veya kurulum gerek
 |---|---|
 | ![Erdal İnönü Salonu](screenshots/erdal_inonu.png) | ![Bizim Kantin](screenshots/kantin.png) |
 
-| 2. Kat · LAB-21 Optik Lazer Labı | 3. Kat · Cavit Erginsoy Seminer Salonu |
+| 2. Kat · LAB-21 Optik Lazer Labı | 4. Kat · Astrofizik & Gözlem Galerisi |
 |---|---|
-| ![Optik Lab](screenshots/optics_lab.png) | ![Cavit Erginsoy](screenshots/cavit_erginsoy.png) |
+| ![Optik Lab](screenshots/optics_lab.png) | ![Astrofizik Galerisi](screenshots/astrofizik.png) |
 
 | 660m Hassas Kampüs & Alle | ODTÜ Kışı · Alle |
 |---|---|
@@ -83,7 +97,7 @@ Three.js ile sıfırdan hazırlanmış, hiçbir harici sunucu veya kurulum gerek
 
 ---
 
-## 🕹 Temel Kontroller
+## Temel Kontroller
 
 | Tuş | İşlev |
 |---|---|
@@ -98,7 +112,7 @@ Three.js ile sıfırdan hazırlanmış, hiçbir harici sunucu veya kurulum gerek
 
 ---
 
-## 🚀 Çalıştırma & Derleme
+## Çalıştırma ve Derleme
 
 ### Doğrudan Oynama (Kurulumsuz)
 Repo kökündeki `index.html` dosyasını herhangi bir modern tarayıcıda açabilir veya **GitHub Pages** üzerinden tek tıkla yayınlayabilirsin.
@@ -112,7 +126,7 @@ Derleme sonrası tüm kaynak kod (`src/`) tek dosya `index.html` olarak paketlen
 
 ---
 
-## 📜 Lisans & Katkılar
+## Lisans ve Katkılar
 - Proje kaynak kodu **MIT Lisansı** (`LICENSE`) ile açık kaynaklıdır.
 - 3D motor: [Three.js](https://threejs.org/) (MIT License — `vendor/THREE_LICENSE.txt`).
 - Çevre plan verileri: © [OpenStreetMap](https://www.openstreetmap.org/copyright) katkıcıları.

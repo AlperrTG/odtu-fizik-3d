@@ -9,8 +9,8 @@
 
 export function buildCampusEnvironment({
  T, scene, level, plan, osmDetails, mats,
- box, obj, local, setBase, inside, footprints, airPolys, colliders,
- bench, rand, pick
+ box, obj, local, setBase, bake, inside, footprints, airPolys, colliders,
+ bench, rand, pick, onShadowDirty
 }){
  const V = T.Vector3, C = T.Color, pi = Math.PI, tau = pi * 2
  const iron = 0x3b403c, frame = 0x868a82
@@ -225,24 +225,40 @@ export function buildCampusEnvironment({
   return openMask[cz * GN + cx] === 1
  }
 
- // 1f. Iconic Behruz Çinici ODTÜ Alle Tartan/Grid Wash-Beton & Pale Concrete Ribbon Paving (slide14_1.jpg!)
+ // 1f. ODTÜ Alle Tartan Wash-Beton & Weathered Concrete Ribbon Paving (softened, photographic aggregate tone)
  const alleQ = mkCtx(512), alleB = mkCtx(512)
- alleQ.fillStyle = '#c4beb2'; alleQ.fillRect(0, 0, 512, 512)
- alleB.fillStyle = '#b4b4b4'; alleB.fillRect(0, 0, 512, 512)
- const bwA = 46
- alleQ.fillStyle = '#5c5954'; alleQ.fillRect(bwA, bwA, 512 - bwA * 2, 512 - bwA * 2) // warm neutral Ankara charcoal wash-beton!
- alleB.fillStyle = '#666666'; alleB.fillRect(bwA, bwA, 512 - bwA * 2, 512 - bwA * 2)
- alleQ.strokeStyle = 'rgba(42,44,46,0.34)'; alleQ.lineWidth = 1.6
- for (let i = bwA; i <= 512 - bwA; i += 28){
+ alleQ.fillStyle = '#bab3a7'; alleQ.fillRect(0, 0, 512, 512)
+ alleB.fillStyle = '#aeaeae'; alleB.fillRect(0, 0, 512, 512)
+ const bwA = 42
+ alleQ.fillStyle = '#736f68'; alleQ.fillRect(bwA, bwA, 512 - bwA * 2, 512 - bwA * 2)
+ alleB.fillStyle = '#6a6a6a'; alleB.fillRect(bwA, bwA, 512 - bwA * 2, 512 - bwA * 2)
+ // Faint expansion joint hairlines on pale concrete ribbons & recessed shadow groove around aggregate tile
+ alleQ.strokeStyle = 'rgba(54,52,48,0.28)'; alleQ.lineWidth = 2.0
+ alleQ.strokeRect(bwA + 0.5, bwA + 0.5, 512 - bwA * 2 - 1, 512 - bwA * 2 - 1)
+ alleQ.strokeStyle = 'rgba(80,76,70,0.16)'; alleQ.lineWidth = 1.2
+ for (let i = bwA; i <= 512 - bwA; i += 32){
   alleQ.beginPath(); alleQ.moveTo(i, bwA); alleQ.lineTo(i, 512 - bwA); alleQ.moveTo(bwA, i); alleQ.lineTo(512 - bwA, i); alleQ.stroke()
+ }
+ // Subtle mottled rainwater weathering clouds so large plazas never look like a flat synthetic checkerboard
+ for (let c = 0; c < 18; c++){
+  const gx = rand() * 512, gy = rand() * 512, gr = 48 + rand() * 120
+  const gd = alleQ.createRadialGradient(gx, gy, 4, gx, gy, gr)
+  gd.addColorStop(0, rand() < 0.5 ? 'rgba(62,58,52,0.09)' : 'rgba(215,208,196,0.08)')
+  gd.addColorStop(1, 'rgba(0,0,0,0)')
+  alleQ.fillStyle = gd; alleQ.beginPath(); alleQ.arc(gx, gy, gr, 0, tau); alleQ.fill()
  }
  const alImg = alleQ.getImageData(0, 0, 512, 512), albImg = alleB.getImageData(0, 0, 512, 512)
  for (let i = 0; i < alImg.data.length; i += 4){
-  const n = (rand() - 0.5) * 28
-  for (let k = 0; k < 3; k++){ alImg.data[i + k] = Math.max(20, Math.min(240, alImg.data[i + k] + n)); albImg.data[i + k] = Math.max(10, Math.min(250, albImg.data[i + k] + n * 1.8)) }
+  const px = (i >> 2) & 511, py = (i >> 11)
+  const inTile = px > bwA && px < 512 - bwA && py > bwA && py < 512 - bwA
+  const pebble = inTile ? (rand() < 0.14 ? (rand() < 0.5 ? 24 : -22) : (rand() - 0.5) * 30) : (rand() - 0.5) * 16
+  for (let k = 0; k < 3; k++){
+   alImg.data[i + k] = Math.max(24, Math.min(234, alImg.data[i + k] + pebble + (inTile && k === 2 ? -2 : 0)))
+   albImg.data[i + k] = Math.max(10, Math.min(250, albImg.data[i + k] + pebble * 1.9))
+  }
  }
  alleQ.putImageData(alImg, 0, 0); alleB.putImageData(albImg, 0, 0)
- const matAlle = new T.MeshStandardMaterial({ map: mkTex(alleQ, true), bumpMap: mkTex(alleB, false), bumpScale: 0.036, roughness: 0.92, metalness: 0.01, side: T.DoubleSide })
+ const matAlle = new T.MeshStandardMaterial({ map: mkTex(alleQ, true), bumpMap: mkTex(alleB, false), bumpScale: 0.042, roughness: 0.94, metalness: 0.0, side: T.DoubleSide })
 
  // --- 3. MERGED TERRAIN-CONFORMING STRIP BUILDER (for ultra-crisp asphalt, Alle tartan, stripes & curbs!) ---
  const aspBuf = { p: [], n: [], uv: [] }
@@ -332,12 +348,14 @@ export function buildCampusEnvironment({
 
  // --- 4. BUILD ALL 39 REAL OSM BUILDINGS WITH ARCHITECTURAL RELIEF & ROOFTOP DETAILS ---
  const solarItems = []
+ const collapsibleMap = new Map()
  const roofEquipMat = new T.MeshStandardMaterial({ color: 0xa6a59a, roughness: 0.72, metalness: 0.18 })
  const roofDarkMat = new T.MeshStandardMaterial({ color: 0x35393d, roughness: 0.65, metalness: 0.42 })
 
  for (const row of plan){
   const [name, type, road, p, lv = 0] = row
   if (type && name !== 'Fizik Bölümü' && type !== 'roof' && p.length >= 4){
+   const isMath = name === 'Matematik Bölümü'
    const P = name.includes('P Binası')
    const close = name === 'Üçlü Amfi' || name.includes('Dekanlığı')
    const isMM = name.includes('Merkez Mühendislik')
@@ -369,26 +387,36 @@ export function buildCampusEnvironment({
    const depthPad = (bBase - minY) + 5.5
 
    const shape = new T.Shape(p.slice(0, -1).map(([x, z]) => new T.Vector2(x, -z)))
+   // Isolate Matematik Bölümü into its own pivot group so collapsing it in MATH 119 drops the entire 3D building!
+   let bParent = scene, bOx = 0, bOz = 0
+   if (isMath && bake){
+    bake()
+    bParent = new T.Group(); bParent.position.set(cx, 0, cz); scene.add(bParent)
+    bOx = cx; bOz = cz
+   }
    // For P Binası keep only the below-grade foundation skirt so its south bridge doorway into P1 Amfi is truly open!
    const extDepth = P ? depthPad : (h + depthPad)
    const geo = new T.ExtrudeGeometry(shape, { depth: extDepth, bevelEnabled: false })
    geo.rotateX(-pi / 2)
    const bCol = P ? 0xb56347 : isMM ? 0xc2beb2 : isLib ? 0xbcb6aa : isRect ? 0xd0cbc0
     : isYuva ? 0xdccbb2 : isCafe ? 0xc4b096 : isSci ? 0xc0b7a8 : close ? 0xb8ad9c : 0xc0bcb0
-   const bMesh = obj(geo, isGreen ? mGreenhouse : getWallMat(bCol), 0, bBase - depthPad, 0)
-   bMesh.castShadow = !P; bMesh.receiveShadow = true
+   const bMesh = new T.Mesh(geo, isGreen ? mGreenhouse : getWallMat(bCol))
+   bMesh.position.set(-bOx, bBase - depthPad, -bOz)
+   bMesh.castShadow = !P; bMesh.receiveShadow = true; bParent.add(bMesh)
 
    // Textured gravel ballast roof membrane (no flat grey plastic!)
    if (!isGreen){
     const topGeo = new T.ShapeGeometry(shape); topGeo.rotateX(-pi / 2)
-    const tm = obj(topGeo, matRoof, 0, bBase + h + 0.05, 0)
-    tm.castShadow = false; tm.receiveShadow = true
+    const tm = new T.Mesh(topGeo, matRoof)
+    tm.position.set(-bOx, bBase + h + 0.05, -bOz)
+    tm.castShadow = false; tm.receiveShadow = true; bParent.add(tm)
    }
 
    footprints.push(p)
    markPoly(occMask, p, 1)
    // Protect Yuva ve Anaokulu so it can never be targeted or damaged!
-   if (!isYuva) airPolys.push({ poly: p, yTop: bBase + h + (P ? 0.9 : 0.45), name: name || 'Kampüs Binası' })
+   const apEntry = !isYuva ? { poly: p, yTop: bBase + h + (P ? 0.9 : 0.45), origYTop: bBase + h + (P ? 0.9 : 0.45), minY, name: name || 'Kampüs Binası' } : null
+   if (apEntry) airPolys.push(apEntry)
 
    setBase(bBase)
    // Special landmarks rooftop skylights
@@ -439,16 +467,16 @@ export function buildCampusEnvironment({
       }
       if (hvacN < (isMM || isSci || isLib ? 7 : 3) && rand() < 0.52){
        const hu = new T.Mesh(new T.BoxGeometry(2.6, 1.15, 1.75), roofEquipMat)
-       hu.position.set(sx, bBase + h + 0.62, sz); hu.castShadow = true; hu.receiveShadow = true; scene.add(hu)
+       hu.position.set(sx - bOx, bBase + h + 0.62, sz - bOz); hu.castShadow = true; hu.receiveShadow = true; bParent.add(hu)
        for (const fs of [-0.62, 0.62]){
         const fan = new T.Mesh(new T.CylinderGeometry(0.46, 0.46, 0.14, 10), roofDarkMat)
-        fan.position.set(sx + fs, bBase + h + 1.24, sz); scene.add(fan)
+        fan.position.set(sx + fs - bOx, bBase + h + 1.24, sz - bOz); bParent.add(fan)
        }
        placedPts.push([sx, sz]); hvacN++; continue
       }
      }
      // Sleek angled photovoltaic solar panel rows on major flat roofs!
-     if ((isSci || isLib || isKaf || isMM || isRect) && areaApprox > 450){
+     if (!isMath && (isSci || isLib || isKaf || isMM || isRect) && areaApprox > 450){
       let solN = 0
       for (let sx = minX + 4; sx <= maxX - 4 && solN < 28; sx += 3.1){
        for (let sz = minZ + 4; sz <= maxZ - 4 && solN < 28; sz += 2.6){
@@ -570,6 +598,22 @@ export function buildCampusEnvironment({
      }
     }
    }
+   if (isMath && bake){
+    bake(bParent, cx, cz)
+    const rubble = new T.Group(); rubble.position.set(cx, bBase, cz); rubble.visible = false
+    const mRub = new T.MeshStandardMaterial({ color: 0x6f6a62, roughness: 0.96 })
+    const mRubD = new T.MeshStandardMaterial({ color: 0x3b3834, roughness: 0.96 })
+    for (let k = 0; k < 42; k++){
+     const rx = (rand() - 0.5) * (maxX - minX) * 0.85, rz = (rand() - 0.5) * (maxZ - minZ) * 0.85
+     if (!inside(cx + rx, cz + rz, p)) continue
+     const sl = new T.Mesh(new T.BoxGeometry(2.8 + rand() * 5.2, 0.9 + rand() * 2.2, 2.4 + rand() * 4.8), k % 3 === 0 ? mRubD : mRub)
+     sl.position.set(rx, 0.4 + rand() * 1.4, rz)
+     sl.rotation.set((rand() - 0.5) * 0.7, rand() * pi, (rand() - 0.5) * 0.7)
+     sl.receiveShadow = true; rubble.add(sl)
+    }
+    scene.add(rubble)
+    collapsibleMap.set(name, { grp: bParent, rubble, ap: apEntry, h, state: 'idle', t: 0, cx, cz })
+   }
   }
  }
  setBase(0)
@@ -589,8 +633,10 @@ export function buildCampusEnvironment({
   const libY = level(70, -126)
   const can = new T.Mesh(new T.BoxGeometry(12.2, 0.68, 20.5), mats.castSolid)
   can.position.set(66.1, libY + 4.35, -127.0); can.castShadow = true; can.receiveShadow = true; scene.add(can)
-  const canTrim = new T.Mesh(new T.BoxGeometry(12.4, 0.12, 20.7), mAnthracite)
+  const canTrim = new T.Mesh(new T.BoxGeometry(12.4, 0.14, 20.7), mAnthracite)
   canTrim.position.set(66.1, libY + 4.74, -127.0); scene.add(canTrim)
+  const canRoof = new T.Mesh(new T.BoxGeometry(11.6, 0.08, 19.9), matRoof)
+  canRoof.position.set(66.1, libY + 4.82, -127.0); canRoof.receiveShadow = true; scene.add(canRoof)
   for (const cz of [-136.0, -130.0, -124.0, -118.0]){
    const col = new T.Mesh(new T.CylinderGeometry(0.38, 0.42, 4.35, 14), mats.castSolid)
    col.position.set(60.8, libY + 2.18, cz); col.castShadow = true; scene.add(col)
@@ -949,8 +995,24 @@ export function buildCampusEnvironment({
    const w = new T.Mesh(new T.CylinderGeometry(1.58, 1.58, 0.08, 16), matWater); w.position.set(x, gy + 0.48, z); scene.add(w)
    const jet = new T.Mesh(new T.CylinderGeometry(0.18, 0.26, 1.25, 10), mCurb); jet.position.set(x, gy + 0.9, z); scene.add(jet)
   } else if (kind === 'clock'){
-   const tw = new T.Mesh(new T.BoxGeometry(0.75, 4.4, 0.75), mAnthracite); tw.position.set(x, gy + 2.2, z); tw.castShadow = true; scene.add(tw)
-   const face = new T.Mesh(new T.CylinderGeometry(0.52, 0.52, 0.82, 16), new T.MeshBasicMaterial({ color: 0xfff8e4 })); face.position.set(x, gy + 4.1, z); face.rotation.x = pi / 2; scene.add(face)
+   const tw = new T.Mesh(new T.BoxGeometry(0.68, 4.4, 0.68), mAnthracite); tw.position.set(x, gy + 2.2, z); tw.castShadow = true; scene.add(tw)
+   const baseC = new T.Mesh(new T.BoxGeometry(1.15, 0.24, 1.15), mCurb); baseC.position.set(x, gy + 0.12, z); scene.add(baseC)
+   const bezel = new T.Mesh(new T.CylinderGeometry(0.56, 0.56, 0.78, 24), mAnthracite); bezel.position.set(x, gy + 4.15, z); bezel.rotation.x = pi / 2; scene.add(bezel)
+   const cq = mkCtx(256); cq.fillStyle = '#efe9dc'; cq.beginPath(); cq.arc(128, 128, 122, 0, tau); cq.fill()
+   cq.strokeStyle = '#1d2124'; cq.lineWidth = 10; cq.stroke()
+   for (let h = 0; h < 12; h++){
+    const a = h * tau / 12 - pi / 2, r0 = h % 3 === 0 ? 78 : 94
+    cq.lineWidth = h % 3 === 0 ? 11 : 5; cq.beginPath()
+    cq.moveTo(128 + Math.cos(a) * r0, 128 + Math.sin(a) * r0); cq.lineTo(128 + Math.cos(a) * 112, 128 + Math.sin(a) * 112); cq.stroke()
+   }
+   cq.lineCap = 'round'; cq.lineWidth = 14; cq.beginPath(); cq.moveTo(128, 128); cq.lineTo(128 - 48, 128 - 34); cq.stroke()
+   cq.lineWidth = 9; cq.beginPath(); cq.moveTo(128, 128); cq.lineTo(128 + 42, 128 - 68); cq.stroke()
+   cq.fillStyle = '#c8372d'; cq.beginPath(); cq.arc(128, 128, 9, 0, tau); cq.fill()
+   const cMat = new T.MeshStandardMaterial({ map: mkTex(cq, true), roughness: 0.35 })
+   for (const sz of [-0.40, 0.40]){
+    const cf = new T.Mesh(new T.CircleGeometry(0.49, 24), cMat)
+    cf.position.set(x, gy + 4.15, z + sz); if (sz < 0) cf.rotation.y = pi; scene.add(cf)
+   }
   } else if (kind === 'bust'){
    const g = new T.Group(); g.position.set(x, gy, z)
    const ped = new T.Mesh(new T.CylinderGeometry(0.32, 0.42, 1.38, 8), mats.castSolid); ped.position.y = 0.69; ped.castShadow = true; g.add(ped)
@@ -1003,10 +1065,39 @@ export function buildCampusEnvironment({
   matAlle.color.copy(snowOn ? new C(0xdce6f0) : origAlleCol)
   matRoof.color.copy(snowOn ? new C(0xe6eef6) : origRoofCol)
  }
+ function collapseBuilding(name){
+  const cb = collapsibleMap.get(name)
+  if (!cb || cb.state !== 'idle') return false
+  cb.state = 'falling'; cb.t = 0; cb.rubble.visible = true
+  if (cb.ap) cb.ap.yTop = cb.ap.minY + 1.2
+  onShadowDirty?.(); return true
+ }
+ function restoreBuildings(){
+  let dirty = false
+  for (const cb of collapsibleMap.values()){
+   if (cb.state === 'idle') continue
+   cb.state = 'idle'; cb.t = 0
+   cb.grp.position.set(cb.cx, 0, cb.cz); cb.grp.rotation.set(0, 0, 0); cb.grp.visible = true
+   cb.rubble.visible = false
+   if (cb.ap) cb.ap.yTop = cb.ap.origYTop
+   dirty = true
+  }
+  if (dirty) onShadowDirty?.()
+ }
  function update(dt, evening){
   uWater.uTime.value += dt
   lampGlowMat.color.setHex(evening ? 0xffd27a : 0xfff4d8)
+  for (const cb of collapsibleMap.values()){
+   if (cb.state === 'falling'){
+    cb.t = Math.min(1, cb.t + dt * 0.42)
+    const e = cb.t * cb.t * (3 - 2 * cb.t)
+    const jitter = (1 - cb.t) * 0.45
+    cb.grp.position.set(cb.cx + Math.sin(cb.t * 48) * jitter, -e * (cb.h + 4.2), cb.cz + Math.cos(cb.t * 39) * jitter)
+    cb.grp.rotation.set(-e * 0.09, 0, e * 0.13)
+    if (cb.t >= 1){ cb.state = 'down'; cb.grp.visible = false; onShadowDirty?.() }
+   }
+  }
  }
 
- return { isClear, isInForest, isOpenLawn, osmTrees, allePlanters, setWeather, update, lampCount: lampCoords.length }
+ return { isClear, isInForest, isOpenLawn, osmTrees, allePlanters, setWeather, update, collapseBuilding, restoreBuildings, lampCount: lampCoords.length }
 }

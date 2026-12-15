@@ -1,6 +1,6 @@
 import {createVFXSystem} from './vfx.js'
-import {createCombatSystem,WEAPONS} from './combat.js'
-export {WEAPONS}
+import {createCombatSystem,WEAPONS,CAMPAIGN_MISSIONS} from './combat.js'
+export {WEAPONS,CAMPAIGN_MISSIONS}
 
 export const CRAFTS=[
  {id:'fighter',name:'Avcı Uçağı',maxHp:100,heli:false,spd:88,arm:62,agi:92,pwr:75,cost:0},
@@ -28,7 +28,7 @@ export const SMOKE_PRESETS=[
 
 export const MOD_COSTS={engine:700,armor:900,weapons:1100,wings:800}
 
-export function createPlaneSim({T,scene,cam,keys,level,airBoxes,airPolys,inside,treeSpots,onStateChange,onImpact,onLandWalk,onBlastCars,onPullCars,onBlastTopples,getPhysics}){
+export function createPlaneSim({T,scene,cam,keys,level,airBoxes,airPolys,inside,treeSpots,onStateChange,onImpact,onLandWalk,onBlastCars,onPullCars,onBlastTopples,getPhysics,onCollapseBuilding,onRestoreBuildings,onMissionEnv}){
  const V=T.Vector3,Q=T.Quaternion,pi=Math.PI,tau=pi*2,clamp=T.MathUtils.clamp,damp=T.MathUtils.damp
  const shockWaves=[]
  const vfx=createVFXSystem({T,scene,level,onBlastWave:(pt,sc)=>{
@@ -237,8 +237,8 @@ export function createPlaneSim({T,scene,cam,keys,level,airBoxes,airPolys,inside,
  let active=false,showcase=false,evening=false,camMode=0,craftIdx=0,liveryIdx=0,smokeColorIdx=0,frozen=false
  const mods={engine:0,armor:0,weapons:0,wings:0}
  // Persistent Progression Wallet & Unlocks (Starts with ONLY Fighter + Classic Camo + White Smoke!)
- let wallet=0,shopMsg='',inTornado=false
- const unlocked={crafts:[0],liveries:[0],smokes:[0],mods:[]}
+ let wallet=0,shopMsg='',shopErr=false,inTornado=false,selectedMission='free'
+ const unlocked={crafts:[0],liveries:[0],smokes:[0],mods:[],missions:['free','sadi','math119'],completed:[]}
  try{
   const sv=JSON.parse(localStorage.getItem('odtu_fizik_prog')||'null')
   if(sv&&typeof sv.wallet==='number'){
@@ -247,10 +247,25 @@ export function createPlaneSim({T,scene,cam,keys,level,airBoxes,airPolys,inside,
    if(Array.isArray(sv.liveries))unlocked.liveries=[...new Set([0,...sv.liveries])]
    if(Array.isArray(sv.smokes))unlocked.smokes=[...new Set([0,...sv.smokes])]
    if(Array.isArray(sv.mods))unlocked.mods=[...new Set(sv.mods)]
+   if(Array.isArray(sv.missions))unlocked.missions=[...new Set(['free','sadi','math119',...sv.missions])]
+   if(Array.isArray(sv.completed))unlocked.completed=[...new Set(sv.completed)]
+   if(typeof sv.selectedMission==='string'&&unlocked.missions.includes(sv.selectedMission))selectedMission=sv.selectedMission
   }
  }catch{}
- function saveProg(){try{localStorage.setItem('odtu_fizik_prog',JSON.stringify({wallet,...unlocked}))}catch{}}
+ function saveProg(){try{localStorage.setItem('odtu_fizik_prog',JSON.stringify({wallet,selectedMission,...unlocked}))}catch{}}
  function earnPoints(pts){if(pts>0){wallet+=Math.round(pts);saveProg()}}
+ function markMissionComplete(id){
+  if(!unlocked.completed.includes(id)){unlocked.completed.push(id);saveProg()}
+ }
+ function selectMission(id){
+  const m=CAMPAIGN_MISSIONS.find(x=>x.id===id);if(!m)return false
+  if(!unlocked.missions.includes(id)){
+   if(wallet<m.cost){shopErr=true;shopMsg=m.title+' için '+m.cost+' puan gerekli (Mevcut: '+wallet+')';playAudio('hit');onStateChange?.();return false}
+   wallet-=m.cost;unlocked.missions.push(id);playAudio('fanfare')
+   shopErr=false;shopMsg=m.title+' açıldı (-'+m.cost+' puan)'
+  }else{shopErr=false;shopMsg=''}
+  selectedMission=id;saveProg();onStateChange?.();return true
+ }
  let throttle=.66,rpm=.66,planeHP=100,maxHP=100,turboFuel=100,turboOn=false
  let onGround=false,crashed=false,stalled=false,outOfBounds=false,smokeOn=false,paused=false
  let ejected=false,ejectT=0,ejectYaw=0
@@ -272,42 +287,42 @@ export function createPlaneSim({T,scene,cam,keys,level,airBoxes,airPolys,inside,
   i=clamp(i,0,CRAFTS.length-1)
   if(!unlocked.crafts.includes(i)){
    const c=CRAFTS[i]
-   if(wallet<c.cost){shopMsg='🔒 '+c.name+' için '+c.cost+' puan gerekli! (Mevcut: '+wallet+')';playAudio('hit');onStateChange?.();return false}
+   if(wallet<c.cost){shopErr=true;shopMsg=c.name+' için '+c.cost+' puan gerekli (Mevcut: '+wallet+')';playAudio('hit');onStateChange?.();return false}
    wallet-=c.cost;unlocked.crafts.push(i);saveProg();playAudio('fanfare')
-   shopMsg='🔓 '+c.name+' AÇILDI! (-'+c.cost+' Puan)'
-  }else shopMsg=''
+   shopErr=false;shopMsg=c.name+' açıldı (-'+c.cost+' puan)'
+  }else{shopErr=false;shopMsg=''}
   craftIdx=i;syncCraftVisuals();planeHP=maxHP;onStateChange?.();return true
  }
  function setLivery(i){
   i=clamp(i,0,LIVERIES.length-1)
   if(!unlocked.liveries.includes(i)){
    const lv=LIVERIES[i]
-   if(wallet<lv.cost){shopMsg='🔒 '+lv.name+' için '+lv.cost+' puan gerekli! (Mevcut: '+wallet+')';playAudio('hit');onStateChange?.();return false}
+   if(wallet<lv.cost){shopErr=true;shopMsg=lv.name+' için '+lv.cost+' puan gerekli (Mevcut: '+wallet+')';playAudio('hit');onStateChange?.();return false}
    wallet-=lv.cost;unlocked.liveries.push(i);saveProg();playAudio('fanfare')
-   shopMsg='🎨 '+lv.name+' BOYA AÇILDI! (-'+lv.cost+' Puan)'
-  }else shopMsg=''
+   shopErr=false;shopMsg=lv.name+' boyası açıldı (-'+lv.cost+' puan)'
+  }else{shopErr=false;shopMsg=''}
   liveryIdx=i;syncCraftVisuals();onStateChange?.();return true
  }
  function setSmokeColor(i){
   i=clamp(i,0,SMOKE_PRESETS.length-1)
   if(!unlocked.smokes.includes(i)){
    const sp=SMOKE_PRESETS[i]
-   if(wallet<sp.cost){shopMsg='🔒 '+sp.name+' duman için '+sp.cost+' puan gerekli!';playAudio('hit');onStateChange?.();return false}
+   if(wallet<sp.cost){shopErr=true;shopMsg=sp.name+' dumanı için '+sp.cost+' puan gerekli';playAudio('hit');onStateChange?.();return false}
    wallet-=sp.cost;unlocked.smokes.push(i);saveProg();playAudio('fanfare')
-   shopMsg='💨 '+sp.name+' DUMAN AÇILDI! (-'+sp.cost+' Puan)'
-  }else shopMsg=''
+   shopErr=false;shopMsg=sp.name+' dumanı açıldı (-'+sp.cost+' puan)'
+  }else{shopErr=false;shopMsg=''}
   smokeColorIdx=i;onStateChange?.();return true
  }
  function setMod(key,val){
   if(!(key in mods))return false
   if(!unlocked.mods.includes(key)){
    const cost=MOD_COSTS[key]||800
-   if(wallet<cost){shopMsg='🔒 Bu modifiye için '+cost+' puan gerekli! (Mevcut: '+wallet+')';playAudio('hit');onStateChange?.();return false}
+   if(wallet<cost){shopErr=true;shopMsg='Bu modifiye için '+cost+' puan gerekli (Mevcut: '+wallet+')';playAudio('hit');onStateChange?.();return false}
    wallet-=cost;unlocked.mods.push(key);mods[key]=1;saveProg();playAudio('fanfare')
-   shopMsg='⚙ MODİFİYE SATIN ALINDI! (-'+cost+' Puan)'
+   shopErr=false;shopMsg='Modifiye satın alındı (-'+cost+' puan)'
    syncCraftVisuals();planeHP=maxHP;onStateChange?.();return true
   }
-  shopMsg='';mods[key]=val?1:0;syncCraftVisuals();planeHP=maxHP;onStateChange?.();return true
+  shopErr=false;shopMsg='';mods[key]=val?1:0;syncCraftVisuals();planeHP=maxHP;onStateChange?.();return true
  }
  function setShowcase(v){
   showcase=!!v
@@ -331,14 +346,14 @@ export function createPlaneSim({T,scene,cam,keys,level,airBoxes,airPolys,inside,
  }
  function cycleCraft(){
   if(unlocked.crafts.length<=1){
-   showToast('🔒 DİĞER UÇAKLARI 🎨 HANGAR\'DAN PUANLA AÇ!',false,2.4)
+   showToast("Diğer uçakları Hangar'dan puanla açabilirsin",false,2.2)
    return
   }
   const curPos=unlocked.crafts.indexOf(craftIdx)
   craftIdx=unlocked.crafts[(curPos+1)%unlocked.crafts.length]
   syncCraftVisuals()
   planeHP=maxHP
-  showToast('HANGAR: '+CRAFTS[craftIdx].name.toLocaleUpperCase('tr-TR')+(craftIdx===1?' · 3× HALI BOMBARDIMANI':craftIdx===2?' · HAVADA ASILI KALABİLİR':''),false,2.4)
+  showToast(CRAFTS[craftIdx].name+(craftIdx===1?' · 3× bombardıman':craftIdx===2?' · Dikey askı':''),false,2.2)
   onStateChange?.()
  }
  function eject(){
@@ -351,7 +366,7 @@ export function createPlaneSim({T,scene,cam,keys,level,airBoxes,airPolys,inside,
   // Rocket ejection pop!
   vfx.emitFire(ejectPos,new V(0,-4,0),1.2,2.8,.45,0xfff3b8,0xff6218,.95,1.6,.5,.2)
   playAudio('rocket')
-  showToast('🪂 FIRLATMA KOLTUĞU! WASD İLE PARAŞÜTÜ YÖNLENDİR!',false,3.2)
+  showToast('Fırlatma koltuğu · WASD ile paraşütü yönlendir',false,2.8)
   onStateChange?.()
  }
  function toggleFreeze(){
@@ -361,7 +376,7 @@ export function createPlaneSim({T,scene,cam,keys,level,airBoxes,airPolys,inside,
    freeTarget.copy(cine.active?cine.point:crashed?crashPoint:pos)
    freePos.copy(cam.position)
    freeSph.setFromVector3(freePos.clone().sub(freeTarget))
-   showToast('📷 FOTOĞRAF MODU · SÜRÜKLE/WASD İLE GEZ · O İLE DEVAM',false,3.0)
+   showToast('Fotoğraf modu · Sürükle/WASD ile gez · [O] devam',false,2.8)
   }
   onStateChange?.()
  }
@@ -608,7 +623,7 @@ export function createPlaneSim({T,scene,cam,keys,level,airBoxes,airPolys,inside,
   if(crashed||!active||cine.active)return
   dmgRecentT=4.5
   planeHP=Math.max(0,planeHP-amount)
-  showToast(reason||'HASAR ALDIN! ZIRH %'+Math.round(planeHP/maxHP*100),true,1.6)
+  showToast(reason||('Hasar alındı · Zırh %'+Math.round(planeHP/maxHP*100)),true,1.6)
   playAudio('hit')
   onImpact?.({graze:true})
   if(planeHP<=0)triggerExplosion({point:pos.clone(),normal:new V(0,1,0),isGround:false,name:'Hava Sahası'})
@@ -628,7 +643,8 @@ export function createPlaneSim({T,scene,cam,keys,level,airBoxes,airPolys,inside,
   onStateChange:()=>onStateChange?.(),
   onCineDrop:startCineDrop,
   onCineImpact:startCineImpact,
-  onBlastCars,onPullCars,onBlastTopples,getPhysics,onEarnPoints:earnPoints
+  onBlastCars,onPullCars,onBlastTopples,getPhysics,onEarnPoints:earnPoints,
+  onCollapseBuilding,onRestoreBuildings,onMissionComplete:markMissionComplete,onMissionEnv
  })
 
  function reset(mode='air'){
@@ -642,8 +658,10 @@ export function createPlaneSim({T,scene,cam,keys,level,airBoxes,airPolys,inside,
    pos.set(gx,gy+.26,gz);quat.setFromEuler(new T.Euler(0,.06,0,'YXZ'));updateBasis()
    vel.set(0,0,0);throttle=0;rpm=.12;onGround=true
   }else{
-   const sx=-4,sz=92,gy=level(sx,sz)
-   pos.set(sx,gy+28,sz);quat.setFromEuler(new T.Euler(0,.34,0,'YXZ'));updateBasis()
+   const mDef=CAMPAIGN_MISSIONS.find(m=>m.id===selectedMission)
+   const [sx,sz,syaw]=mDef?.spawn||[-4,92,.34]
+   const gy=level(sx,sz)
+   pos.set(sx,gy+(selectedMission==='free'?28:selectedMission==='mm_boss'?58:36),sz);quat.setFromEuler(new T.Euler(0,syaw,0,'YXZ'));updateBasis()
    throttle=.66;rpm=.66;onGround=false;vel.copy(fwd).multiplyScalar(18.5)
   }
   combat.refillAmmo?.()
@@ -659,14 +677,14 @@ export function createPlaneSim({T,scene,cam,keys,level,airBoxes,airPolys,inside,
   vfx.repairAll()
   combat.resetAll()
   planeHP=maxHP;turboFuel=100
-  showToast('KAMPÜS ONARILDI · DALGA 1 YENİDEN BAŞLADI',false,2.0)
+  showToast('Kampüs onarıldı · Görev yeniden başlatıldı',false,2.0)
   onStateChange?.()
  }
 
  function setActive(v){
-  if(!v){skipCinema();frozen=false;ejected=false;chuteGrp.visible=false;cockpitGrp.visible=false}
+  if(!v){skipCinema();frozen=false;ejected=false;toastTimer=0;toastMsg='';chuteGrp.visible=false;cockpitGrp.visible=false}
   active=v;root.visible=v&&!crashed;groundShadow.visible=v&&!crashed
-  if(v){ensureAudio();audio?.resume();reset('air');cam.fov=60;cam.updateProjectionMatrix()}
+  if(v){ensureAudio();audio?.resume();vfx.repairAll();combat.startCampaign(selectedMission);reset('air');cam.fov=60;cam.updateProjectionMatrix()}
   else{cam.fov=56;cam.updateProjectionMatrix();updateAudio()}
   onStateChange?.()
  }
@@ -691,7 +709,7 @@ export function createPlaneSim({T,scene,cam,keys,level,airBoxes,airPolys,inside,
   const cs=combat.getState()
   return {
    active,camMode,craftIdx,craft:CRAFTS[craftIdx],liveryIdx,smokeColorIdx,mods:{...mods},
-   wallet,unlocked:{crafts:[...unlocked.crafts],liveries:[...unlocked.liveries],smokes:[...unlocked.smokes],mods:[...unlocked.mods]},shopMsg,inTornado,frozen,ejected,
+   wallet,selectedMission,unlocked:{crafts:[...unlocked.crafts],liveries:[...unlocked.liveries],smokes:[...unlocked.smokes],mods:[...unlocked.mods],missions:[...unlocked.missions],completed:[...unlocked.completed]},shopMsg,shopErr,inTornado,frozen,ejected,
    smokeOn,soundOn,paused,crashed,stalled,onGround,outOfBounds,
    cinemaEnabled,cineActive:cine.active,cineLabel:cine.label,cineMode:cine.mode,
    speedKmh:crashed&&!ejected?0:Math.round((ejected?ejectVel.length():vel.length())*3.6),
@@ -961,7 +979,7 @@ export function createPlaneSim({T,scene,cam,keys,level,airBoxes,airPolys,inside,
     const supersonic=!isHeli&&turboOn&&speedNow>37.5
     if(supersonic&&!wasSupersonic){
      machT=.75;shake=Math.max(shake,.45);playAudio('boom')
-     showToast('💨 SES DUVARI AŞILDI · MACH 1.0!',false,1.6)
+     showToast('Ses duvarı aşıldı · Mach 1.0',false,1.6)
      onImpact?.({shock:.45})
     }
     wasSupersonic=supersonic
@@ -1113,7 +1131,7 @@ export function createPlaneSim({T,scene,cam,keys,level,airBoxes,airPolys,inside,
 
  return {
   setActive,isActive:()=>active,reset,repairAll,update,updateVFX,vfx,playAudio,showToast,earnPoints,
-  setCraft,setLivery,setSmokeColor,setMod,setShowcase,updateShowcase,
+  setCraft,setLivery,setSmokeColor,setMod,selectMission,setShowcase,updateShowcase,
   cycleCam,cycleCraft,eject,toggleFreeze,toggleSmoke,toggleSound,togglePause,toggleCinema,skipCinema,
   setEvening,adjustThrottle,dragLook,getTelemetry,touchIn,
   fire:()=>{if(cine.active)skipCinema();else combat.fire()},

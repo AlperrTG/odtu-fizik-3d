@@ -125,7 +125,7 @@ export function createWorldFX({T,scene,cam,level,mats,groundMat,pineMat,sky,vfx,
   mats.path.metalness=rainOn?.32:.03
   mats.cast.roughness=rainOn?.48:.84
   mats.brick.roughness=rainOn?.55:.88
-  onToast?.(rainOn?'YAĞMUR & FIRTINA AKTİF · ZEMİN ISLAK':'HAVA AÇILDI',false,1.8)
+  onToast?.(rainOn?'Yağmur başladı · Zemin ıslak':'Yağmur dindi',false,1.6)
   return rainOn
  }
 
@@ -139,7 +139,7 @@ export function createWorldFX({T,scene,cam,level,mats,groundMat,pineMat,sky,vfx,
    groundMat.color.copy(snowOn?new T.Color(0xeef4fa):origGroundCol)
   }
   if(pineMat)pineMat.color.copy(snowOn?new T.Color(0xcce0ee):origPineCol)
-  if(!silent)onToast?.(snowOn?'❄ ODTÜ KIŞI AKTİF · KAR FIRTINASI':'KAR ERİDİ · BAHAR HAVASI',false,1.8)
+  if(!silent)onToast?.(snowOn?'ODTÜ Kışı · Kar yağışı başladı':'Kar eridi',false,1.6)
   return snowOn
  }
 
@@ -188,7 +188,7 @@ export function createWorldFX({T,scene,cam,level,mats,groundMat,pineMat,sky,vfx,
   courseGrp.visible=courseOn
   if(courseOn){
    ringIdx=0;courseTime=0;syncRings()
-   onToast?.('AKROBASİ PARKURU BAŞLADI! 8 HALKADAN GEÇ!',false,2.5)
+   onToast?.('Akrobasi parkuru başladı · 8 halkadan geç',false,2.4)
   }
   return courseOn
  }
@@ -288,7 +288,7 @@ export function createWorldFX({T,scene,cam,level,mats,groundMat,pineMat,sky,vfx,
      const beamDir=new V(Math.sin(tx),Math.cos(tx)*Math.cos(tz),Math.sin(tz)).normalize()
      if(dir.dot(beamDir)>.91){
       sl.pivot.quaternion.setFromUnitVectors(new V(0,1,0),dir)
-      if(sl.alertCd<=0){sl.alertCd=6;onToast?.('⚠ GECE PROJEKTÖRÜNE YAKALANDIN!',true,1.8)}
+      if(sl.alertCd<=0){sl.alertCd=6;onToast?.('Projektöre yakalandın',true,1.8)}
       continue
      }
     }
@@ -308,10 +308,10 @@ export function createWorldFX({T,scene,cam,level,mats,groundMat,pineMat,sky,vfx,
      if(ringIdx>=rings.length){
       const fin=courseTime.toFixed(1)
       if(!bestCourse||courseTime<bestCourse){bestCourse=courseTime;try{localStorage.setItem('odtu_fizik_ring',String(bestCourse))}catch{}}
-      onToast?.('🏆 PARKUR TAMAMLANDI! SÜRE: '+fin+'s (EN İYİ: '+bestCourse.toFixed(1)+'s)',false,3.5)
+      onToast?.('Parkur tamamlandı · '+fin+'s (En iyi '+bestCourse.toFixed(1)+'s)',false,3.2)
       ringIdx=0;courseTime=0
      }else{
-      onToast?.('HALKA '+ringIdx+'/'+rings.length+' GEÇİLDİ!',false,1.2)
+      onToast?.('Halka '+ringIdx+'/'+rings.length+' geçildi',false,1.1)
      }
      syncRings()
     }

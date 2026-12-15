@@ -15,7 +15,7 @@ let base=0
 import * as T from '../vendor/three.js'
 import plan from './plan.js'
 import osmDetails from './osm_details.js'
-import {createPlaneSim,CRAFTS,LIVERIES,SMOKE_PRESETS,MOD_COSTS} from './plane.js'
+import {createPlaneSim,CRAFTS,LIVERIES,SMOKE_PRESETS,MOD_COSTS,CAMPAIGN_MISSIONS} from './plane.js'
 import {createWorldFX} from './world_fx.js'
 import {createExtras} from './extras.js'
 import {createPhysicsLab} from './sandbox.js'
@@ -190,7 +190,7 @@ function box(x,y,z,w,h,d,k='paint',col=0xffffff,a=0){
  let ao=ny<0?.72:ny>0?1:Y<.25?.6:1;b.c.push(clr.r*ao,clr.g*ao,clr.b*ao)
  }
 }
-function bake(){for(let [k,b] of Object.entries(groups)){let g=new T.BufferGeometry();for(let [name,v,size] of [['position',b.p,3],['normal',b.n,3],['color',b.c,3],['uv',b.uv,2]])g.setAttribute(name,new T.Float32BufferAttribute(v,size));let o=new T.Mesh(g,mats[k]);o.castShadow=o.receiveShadow=true;scene.add(o);delete groups[k]}}
+function bake(parent=scene,ox=0,oz=0){for(let [k,b] of Object.entries(groups)){let g=new T.BufferGeometry();for(let [name,v,size] of [['position',b.p,3],['normal',b.n,3],['color',b.c,3],['uv',b.uv,2]])g.setAttribute(name,new T.Float32BufferAttribute(v,size));let o=new T.Mesh(g,mats[k]);o.castShadow=o.receiveShadow=true;if(ox||oz)o.position.set(-ox,0,-oz);parent.add(o);delete groups[k]}}
 function obj(g,m,x,y,z){let o=new T.Mesh(g,m);o.position.set(x,y,z);o.receiveShadow=o.castShadow=true;scene.add(o);return o}
 let iron=0x424843,frame=0x999b90,stone=0xe4dfd3
 const mCurtainGlass=new T.MeshStandardMaterial({color:0x3f5d63,roughness:.12,metalness:.26,transparent:true,opacity:.30,envMapIntensity:1.35})
@@ -419,8 +419,9 @@ for(let z of [29.4,35.6])box(-50.5,21.8,z,3.6,.55,.15,'paint',iron)
 base=0;const footprints=[]
 function inside(x,z,p){let ok=false;for(let i=1;i<p.length;i++){let [a,b]=p[i-1],[c,d]=p[i];if((b>z)!=(d>z)&&x<(c-a)*(z-b)/(d-b)+a)ok=!ok}return ok}
 const campusEnv=buildCampusEnvironment({
- T,scene,level,plan,osmDetails,mats,box,obj,local,setBase:v=>{base=v},
- inside,footprints,airPolys,colliders,bench,rand,pick
+ T,scene,level,plan,osmDetails,mats,box,obj,local,setBase:v=>{base=v},bake,
+ inside,footprints,airPolys,colliders,bench,rand,pick,
+ onShadowDirty:()=>{ren.shadowMap.needsUpdate=true}
 })
 // Seamless 1440m SRTM Terrain with Anti-Tiling World-Space Multi-Scale Meadow/Steppe/Soil Shader!
 let groundMesh=new T.PlaneGeometry(1440,1440,260,260);groundMesh.rotateX(-pi/2);groundMesh.translate(-25,0,20)
@@ -506,7 +507,7 @@ const nav=[...document.querySelectorAll('#views button')],target=new V(),sph=new
 let walking=false,tour=false,flying=false,drag=null,yaw=0,pitch=0,phase=0,evening=false,clock=new T.Clock(),pinch=0
 cam.rotation.order='YXZ'
 const oldGuide=$('guide').innerHTML
-const flyGuide='<strong>Savaş uçağı &amp; ODTÜ Fizik Muharebesi</strong><br>3 hava aracı, 10 mühimmat (Kara Delik &amp; İyon Lazeri dahil!), dost AI Filo, çoklu füze salvosu, çöken binalar, devrilen kuleler ve ODTÜ Kışı!<br><br><b>1 · 20mm Top</b> (500+ skor: Çift Namlu!) &nbsp; <b>2 · Çoklu Füze</b> (2–4 hedefe aynı anda kilit!)<br><b>3 · Sismik</b> &nbsp; <b>4 · Misket</b> &nbsp; <b>5 · EMP</b> &nbsp; <b>6 · Kriyo (2×)</b> &nbsp; <b>7 · Varil</b> &nbsp; <b>8 · Topçu</b><br><b>9 · Kara Delik</b> — Arabaları, uçakları içine çekip mor süpernovayla patlar!<br><b>0 · İyon Lazeri</b> — Gökten parçacık hızlandırıcı ışını indirir!<br><br><b>Y</b> · Dost Kanat Adamı (AI Filo) &nbsp; <b>U</b> · Hangar (Avcı / Bombardıman / Helikopter)<br><b>L</b> · Optik (FLIR / NVG) &nbsp; <b>N</b> · Yağmur &nbsp; <b>I</b> · ❄ ODTÜ Kışı (Kar)<br><b>J</b> · Paraşütle Atla (Yerde Stinger/Lazer + 4×4 Cip!) &nbsp; <b>O</b> · Fotoğraf Modu &nbsp; <b>K</b> · Sinema'
+const flyGuide='<strong>Uçuş ve görev kontrolleri</strong><br>3 hava aracı, 10 mühimmat, 6 kampüs görevi, dost kanat adamı, çoklu füze kilidi ve dinamik hava koşulları.<br><br><b>1 · 20mm Top</b> (500+ skor: hızlı top) &nbsp; <b>2 · Güdümlü Füze</b> (2–4 hedefe kilit)<br><b>3 · Sismik</b> &nbsp; <b>4 · Misket</b> &nbsp; <b>5 · EMP</b> &nbsp; <b>6 · Kriyo (2×)</b> &nbsp; <b>7 · Varil</b> &nbsp; <b>8 · Topçu</b><br><b>9 · Kara Delik</b> &nbsp; <b>0 · İyon Lazeri</b><br><br><b>Y</b> · Kanat adamı &nbsp; <b>U</b> · Hangar ve görevler<br><b>L</b> · Optik (FLIR / NVG) &nbsp; <b>N</b> · Yağmur &nbsp; <b>I</b> · Kar<br><b>J</b> · Paraşütle atla &nbsp; <b>O</b> · Fotoğraf modu &nbsp; <b>K</b> · Sinema'
 const camLabels=['Takip','3D Kokpit','Pilot']
 const optLabels=['Optik','FLIR','NVG']
 const craftLabels=['Avcı','Bombardıman','Helikopter']
@@ -540,10 +541,9 @@ function walkFloor(x,z,curY=1.85){
 function applyLight(){
  const ws=worldFX?.getState()
  const rain=!!ws?.rainOn,snow=!!ws?.snowOn
- $('light').textContent=evening?'☀':'◐'
- $('rain').textContent=rain?'⛈':'🌧'
+ $('light').classList.toggle('on',evening)
+ $('light').title=evening?'Gündüze geç':'Akşama geç'
  $('rain').classList.toggle('on',rain)
- $('snow').textContent=snow?'❄ Kış':'❄'
  $('snow').classList.toggle('on',snow)
  sun.position.set(...(evening?[-210,56,125]:[148,118,142]))
  sky.material.uniforms.uSun.value.copy(sun.position).normalize()
@@ -574,13 +574,13 @@ function sync(){
  document.body.classList.toggle('driving',!!es?.driving&&!flying)
  $('walk').textContent=walking?'Serbest kamera':'Yürüyüş';$('walk').classList.toggle('on',walking)
  $('mobile').classList.toggle('active',walking&&!flying&&!es?.driving)
- $('orbit').textContent=tour?'Ⅱ  Durdur':'▷  Otomatik tur';$('orbit').classList.toggle('on',tour)
- $('fly').textContent=flying?'✕  Uçuştan çık':'✈  Savaş uçağı';$('fly').classList.toggle('on',flying)
+ $('orbit').textContent=tour?'Durdur':'Otomatik tur';$('orbit').classList.toggle('on',tour)
+ $('fly').textContent=flying?'Uçuştan çık':'Uçuşa geç';$('fly').classList.toggle('on',flying)
  document.body.classList.toggle('flying',flying)
  $('guide').innerHTML=flying?flyGuide:oldGuide
  if(es){
   gBtns.forEach((b,i)=>b.classList.toggle('on',i===es.groundTool))
-  $('gdrive').textContent=es.driving?'E  Cipten İn':'E  🚙 Cipe Bin'
+  $('gdrive').innerHTML=es.driving?'<kbd>E</kbd> Cipten in':'<kbd>E</kbd> Cipe bin'
   $('gdrive').classList.toggle('on',es.driving)
  }
  if(flying&&planeSim){
@@ -599,13 +599,13 @@ function sync(){
   $('faa').textContent=t.aaEnabled?'AA: Açık':'AA: Kapalı'
   $('fsmoke').classList.toggle('on',t.smokeOn)
   $('fsound').classList.toggle('on',t.soundOn)
-  $('fpause').textContent=t.paused?'▶  Devam':'Ⅱ  Duraklat'
+  $('fpause').textContent=t.paused?'Devam':'Duraklat'
   $('fpause').classList.toggle('on',t.paused)
   wBtns.forEach((b,i)=>b.classList.toggle('on',i===t.weaponIdx))
-  $('tip').textContent=t.frozen?'📷 FOTOĞRAF MODU · Sürükle/WASD/Tekerlek ile gez · [O] Devam · [H] Arayüz':t.ejected?'🪂 PARAŞÜT · WASD ile yönlendir · İnişte Yürüyüş moduna geçer!':t.crashed?'R ile yeni uçak  ·  T ile kampüsü onar  ·  Sürükleyip enkazı incele':t.craftIdx===2?'🚁 HELİKOPTER HOVER · Shift Yüksel / F Alçal / WASD Eğil  ·  [U] Araç  ·  [Y] Filo':t.weapon.ccip?'Boşluk / Tık: '+t.weapon.name+' bırak  ·  [9] Kara Delik  ·  [0] İyon  ·  [Y] Filo  ·  [I] Kar':'Boşluk / Tık: '+t.weapon.name+'  ·  1-0 Silah  ·  [Y] Filo  ·  [U] Hangar  ·  [I] Kar  ·  [O] Foto'
+  $('tip').textContent=t.frozen?'Fotoğraf modu · Sürükle/WASD ile gez · [O] Devam · [H] Arayüz':t.ejected?'Paraşüt · WASD ile yönlendir · İnişte yürüyüşe geçer':t.crashed?'[R] Yeni uçak · [T] Kampüsü onar · Sürükleyip incele':t.craftIdx===2?'Helikopter · Shift yüksel, F alçal, WASD eğil · [U] Hangar · [Y] Filo':t.weapon.ccip?'Boşluk / Tık: '+t.weapon.name+' · [1-0] Silah · [Y] Filo · [U] Hangar':'Boşluk / Tık: '+t.weapon.name+' · [1-0] Silah · [Y] Filo · [U] Hangar · [O] Foto'
  }else{
   document.body.classList.remove('fpv','cinema','frozen')
-  $('tip').textContent=es?.driving?'🚙 ODTÜ 4×4 SÜRÜŞÜ · WASD: Sür · Boşluk: Drift · E: İn':walking?(es?.groundTool===1?'🚀 STINGER · Hedefe bakıp Boşluk / Tık ile güdümlü füze at! · [E] Cip':es?.groundTool===2?'🎯 LAZER İŞARETLEYİCİ · Noktaya nişan alıp Boşluk / Tık ile hava saldırısı çağır!':'WASD ile yürü (Fizik lobisi, Kantin, P1 Amfi ve 5 kata çık!) · [2] Stinger · [3] Lazer · [E] Cip'):'Sürükle ve döndür · Çift tıkla · [4] P1 Amfi · [5] E. İnönü · [6] Alle · [7] Kütüphane · [8] Kampüs'
+  $('tip').textContent=es?.driving?'ODTÜ 4×4 · WASD sür · Boşluk drift · [E] İn':walking?(es?.groundTool===1?'Stinger · Hedefe bakıp Boşluk/Tık ile ateşle · [E] Cip':es?.groundTool===2?'Lazer · Noktaya nişan alıp hava saldırısı çağır · [E] Cip':'WASD ile yürü · [2] Stinger · [3] Lazer · [E] Cip'):'Sürükle ve döndür · Çift tıkla · [4] P1 Amfi · [5] E. İnönü · [6] Alle · [7] Kütüphane · [8] Kampüs'
  }
 }
 function setOrbit(t){target.copy(t);sph.setFromVector3(cam.position.clone().sub(target));walking=false;tour=false;sync()}
@@ -623,7 +623,7 @@ function blocked(x,z){
  if(inP1)return false
  return footprints.some(p=>inside(x,z,p))
 }
-planeSim=createPlaneSim({T,scene,cam,keys,level,airBoxes,airPolys,inside,treeSpots,onStateChange:()=>{sync();syncMenu()},onBlastCars:(pt,sc)=>worldFX?.blastCars(pt,sc),onPullCars:(c,dt)=>worldFX?.pullCars(c,dt),onBlastTopples:(pt,sc)=>extras?.blastTopples(pt,sc),getPhysics:()=>physLab?.phys,onLandWalk:(p,y)=>{
+planeSim=createPlaneSim({T,scene,cam,keys,level,airBoxes,airPolys,inside,treeSpots,onStateChange:()=>{sync();syncMenu()},onBlastCars:(pt,sc)=>worldFX?.blastCars(pt,sc),onPullCars:(c,dt)=>worldFX?.pullCars(c,dt),onBlastTopples:(pt,sc)=>extras?.blastTopples(pt,sc),getPhysics:()=>physLab?.phys,onCollapseBuilding:name=>campusEnv.collapseBuilding(name),onRestoreBuildings:()=>campusEnv.restoreBuildings(),onMissionEnv:({snow,evening:ev})=>{const ws=worldFX?.getState();if(ws&&!!ws.snowOn!==!!snow)worldFX.toggleSnow(true);if(typeof ev==='boolean')evening=ev;applyLight()},onLandWalk:(p,y)=>{
  flying=false;planeSim.setActive(false);applyLight()
  walking=true;tour=false;nav.forEach(b=>b.classList.remove('on'))
  cam.position.set(p.x,walkFloor(p.x,p.z)+1.69,p.z);yaw=y;pitch=0;sync()
@@ -662,17 +662,29 @@ $('labSlide').onclick=()=>fizikInterior.nextSlide()
 $('labMirror').onclick=()=>fizikInterior.rotateMirror()
 $('labVDG').onclick=()=>fizikInterior.triggerVDG()
 let qualIdx=0
-const qualLabels=['🌿 Ultra','🌿 Yüksek','🌿 Hızlı']
+const qualLabels=['Ultra','Yüksek','Hızlı']
 $('qualbtn').onclick=()=>{
  qualIdx=(qualIdx+1)%3
  $('qualbtn').textContent=qualLabels[qualIdx]
  foliage.setQuality(qualIdx)
  ren.setPixelRatio(qualIdx===2?1:Math.min(qualIdx===1?1.35:1.75,devicePixelRatio))
- planeSim.showToast('🌿 GRAFİK DETAYI: '+qualLabels[qualIdx].slice(2).trim(),false,1.5)
+ planeSim.showToast('Grafik detayı: '+qualLabels[qualIdx],false,1.5)
 }
 
-// --- LAUNCH / 3D HANGAR PROGRESSION SHOP ---
-const mlivs=$('mlivs'),msmks=$('msmks')
+// --- LAUNCH / 3D HANGAR (MISSIONS + AIRCRAFT PROGRESSION) ---
+const mlist=$('mlist'),mlivs=$('mlivs'),msmks=$('msmks')
+let hangarTab='missions'
+document.querySelectorAll('.mtabs [data-mtab]').forEach(b=>b.onclick=()=>{
+ hangarTab=b.dataset.mtab
+ document.querySelectorAll('.mtabs [data-mtab]').forEach(x=>x.classList.toggle('on',x.dataset.mtab===hangarTab))
+ $('pane-missions').classList.toggle('on',hangarTab==='missions')
+ $('pane-craft').classList.toggle('on',hangarTab==='craft')
+})
+CAMPAIGN_MISSIONS.forEach(m=>{
+ const b=document.createElement('button');b.className='mitem';b.dataset.mid=m.id
+ b.onclick=()=>planeSim.selectMission(m.id)
+ mlist.appendChild(b)
+})
 LIVERIES.forEach((lv,i)=>{
  const b=document.createElement('button');b.className='mchip'+(i===0?' on':'');b.dataset.ml=i
  b.onclick=()=>planeSim.setLivery(i);mlivs.appendChild(b)
@@ -686,34 +698,46 @@ document.querySelectorAll('#mmods [data-mm]').forEach(b=>b.onclick=()=>{
  const k=b.dataset.mm,cur=planeSim.getTelemetry().mods[k]
  planeSim.setMod(k,!cur)
 })
-const CRAFT_UI=['✈ Avcı','💣 Bombardıman','🚁 Helikopter']
-const MOD_UI={engine:'⚡ Süper Turbo',armor:'🛡 Titanyum Zırh',weapons:'🔫 Çift Namlu',wings:'🪽 Akrobasi Kanat'}
+const CRAFT_UI=['Avcı','Bombardıman','Helikopter']
+const MOD_UI={engine:'Süper Turbo',armor:'Titanyum Zırh',weapons:'Çift Namlu',wings:'Akrobasi Kanat'}
 function syncMenu(){
  if(!planeSim)return
  const t=planeSim.getTelemetry(),c=CRAFTS[t.craftIdx],m=t.mods,u=t.unlocked
- $('mwallet').textContent='💰 '+t.wallet+' PUAN'
+ $('mwallet').textContent=t.wallet+' PUAN'
  const sm=$('mshopmsg')
- if(t.shopMsg){sm.style.display='block';sm.textContent=t.shopMsg;sm.classList.toggle('ok',!t.shopMsg.startsWith('🔒'))}
+ if(t.shopMsg){sm.style.display='block';sm.textContent=t.shopMsg;sm.classList.toggle('ok',!t.shopErr)}
  else sm.style.display='none'
+ const ownedM=u.missions||['free','sadi','math119'],doneM=u.completed||[]
+ document.querySelectorAll('#mlist [data-mid]').forEach(b=>{
+  const md=CAMPAIGN_MISSIONS.find(x=>x.id===b.dataset.mid)
+  const own=ownedM.includes(md.id),done=doneM.includes(md.id),sel=t.selectedMission===md.id
+  b.classList.toggle('sel',sel);b.classList.toggle('locked',!own)
+  const right=own?(done?'<span class="done">Tamamlandı</span>':(md.reward?'<span class="rew">+'+md.reward+' puan</span>':'<span>Açık</span>')):'<span class="cost">'+md.cost+' puan</span>'
+  b.innerHTML='<div class="mitem-top"><span class="mitem-title">'+md.title+'</span><span class="mitem-meta"><span>'+md.kind+'</span>'+right+'</span></div><div class="mitem-desc">'+md.desc+'</div>'
+ })
+ const selDef=CAMPAIGN_MISSIONS.find(x=>x.id===t.selectedMission)||CAMPAIGN_MISSIONS[0]
+ $('mselname').textContent=selDef.title
+ $('mselrew').textContent=selDef.reward?('+'+selDef.reward+' puan'):'Klasik dalga'
+ $('mStartFly').textContent=selDef.id==='free'?'Uçuşa başla':'Görevi başlat'
  document.querySelectorAll('#mcrafts [data-mc]').forEach(b=>{
   const i=+b.dataset.mc,own=u.crafts.includes(i)
   b.classList.toggle('on',i===t.craftIdx);b.classList.toggle('locked',!own)
-  b.innerHTML=CRAFT_UI[i]+(own?'':' <span class="pr">🔒 '+CRAFTS[i].cost+'</span>')
+  b.innerHTML='<span>'+CRAFT_UI[i]+'</span>'+(own?'':'<span class="pr">'+CRAFTS[i].cost+'</span>')
  })
  document.querySelectorAll('#mlivs [data-ml]').forEach(b=>{
   const i=+b.dataset.ml,lv=LIVERIES[i],own=u.liveries.includes(i)
   b.classList.toggle('on',i===t.liveryIdx);b.classList.toggle('locked',!own)
-  b.innerHTML='<i class="sw" style="background:'+lv.hex+'"></i>'+lv.name+(own?'':' <span class="pr">🔒 '+lv.cost+'</span>')
+  b.innerHTML='<span class="mchip-l"><i class="sw" style="background:'+lv.hex+'"></i>'+lv.name+'</span>'+(own?'':'<span class="pr">'+lv.cost+'</span>')
  })
  document.querySelectorAll('#msmks [data-ms]').forEach(b=>{
   const i=+b.dataset.ms,sp=SMOKE_PRESETS[i],own=u.smokes.includes(i)
   b.classList.toggle('on',i===t.smokeColorIdx);b.classList.toggle('locked',!own)
-  b.textContent=own?'':'🔒';b.title=sp.name+(own?'':' (🔒 '+sp.cost+' Puan)')
+  b.textContent=own?'':'×';b.title=sp.name+(own?'':' ('+sp.cost+' puan)')
  })
  document.querySelectorAll('#mmods [data-mm]').forEach(b=>{
   const k=b.dataset.mm,own=u.mods.includes(k)
   b.classList.toggle('on',own&&!!m[k]);b.classList.toggle('locked',!own)
-  b.innerHTML=MOD_UI[k]+(own?'':' <span class="pr">🔒 '+MOD_COSTS[k]+'</span>')
+  b.innerHTML='<span>'+MOD_UI[k]+'</span>'+(own?'':'<span class="pr">'+MOD_COSTS[k]+'</span>')
  })
  const spd=Math.min(100,c.spd+(m.engine?16:0)),arm=Math.min(100,c.arm+(m.armor?24:0))
  const agi=Math.min(100,c.agi+(m.wings?16:0)),pwr=Math.min(100,c.pwr+(m.weapons?18:0))
@@ -735,6 +759,8 @@ function openMenu(show){
 $('mStartFly').onclick=()=>{openMenu(false);toggleFly()}
 $('mStartExp').onclick=()=>{openMenu(false);view(0)}
 $('hangarbtn').onclick=()=>openMenu(true)
+$('mrRetry').onclick=()=>{planeSim.repairAll();planeSim.reset('air')}
+$('mrHangar').onclick=()=>openMenu(true)
 let introOpen=true
 function closeIntro(){
  if(!introOpen)return
@@ -751,7 +777,7 @@ function syncPhysUI(){
  $('gslider').value=p.gravity;$('gval').textContent=p.gravity.toFixed(2)+'g'
  $('tslider').value=p.timeScale;$('tval').textContent=p.timeScale.toFixed(2)+'×'
  $('ptorn').classList.toggle('on',p.tornadoOn)
- $('ptorn').textContent=p.tornadoOn?'🌪 Hortumu Durdur':'🌪 Kampüs Hortumu (Tornado)'
+ $('ptorn').textContent=p.tornadoOn?'Hortumu durdur':'Kampüs hortumu'
 }
 $('physbtn').onclick=()=>{const o=$('physpanel').classList.toggle('open');$('physbtn').classList.toggle('on',o);syncPhysUI()}
 $('pclose').onclick=()=>{$('physpanel').classList.remove('open');$('physbtn').classList.remove('on')}
@@ -763,7 +789,7 @@ document.querySelectorAll('[data-pp]').forEach(b=>b.onclick=()=>{
  else if(id==='moon'){physLab.phys.gravity=.16}
  else if(id==='inv'){physLab.phys.gravity=-.3}
  else if(id==='matrix'){physLab.phys.timeScale=.22}
- syncPhysUI();planeSim.showToast('⚛ FİZİK AYARI: '+b.textContent,false,1.6)
+ syncPhysUI();planeSim.showToast('Fizik ayarı: '+b.textContent,false,1.5)
 })
 $('ptorn').onclick=()=>{physLab.toggleTornado();syncPhysUI()}
 function stop(){tour=false;nav.forEach(b=>b.classList.remove('on'));sync()}
@@ -943,18 +969,52 @@ function animate(){
    gf.style.background=gVal<0?'radial-gradient(circle at 50% 50%,transparent 36%,rgba(160,18,18,.78) 100%)':'radial-gradient(circle at 50% 50%,transparent 36%,rgba(0,0,0,.92) 100%)'
    gf.style.opacity=String(clamp(gVal>0?(gVal-3.6)/4.2:(-1.4-gVal)/2.2,0,.78))
   }else gf.style.opacity='0'
-  // Live Mission & Score Upgrades Pill!
-  if(t.mission){
-   $('mistxt').textContent=t.mission.label+' ('+t.mission.prog+'/'+t.mission.goal+') · +'+t.mission.reward
-   const up=t.upgrades||{},tags=[]
-   if(up.rapidCannon)tags.push('<span>⚡ Çift Top</span>')
-   if(up.multiLock)tags.push('<span>🚀 4× Kilit</span>')
-   if(up.nanoRepair)tags.push('<span>🛡 Nano-Onarım</span>')
-   $('upgs').innerHTML=tags.join('')
+  // Live Campaign / Rotating Mission HUD & Upgrades
+  const cp=t.campaign
+  const mbw=$('mbarwrap'),mres=$('missionres'),om=$('objmark')
+  if(cp&&cp.id!=='free'){
+   $('mistitle').textContent=cp.title
+   $('mistxt').textContent=cp.objective
+   if(cp.barPct!==null&&cp.barPct!==undefined){
+    mbw.classList.add('show')
+    $('mbarlbl').textContent=cp.barLabel
+    $('mbarpct').textContent=cp.id==='ring_escort'?(Math.ceil(cp.timer)+' sn'):('%'+cp.barPct)
+    $('mbar').style.width=clamp(cp.barPct,0,100)+'%'
+    $('mbar').style.background=cp.barTone==='safe'?'#5ca978':cp.barTone==='danger'?'#dc453a':'#d1a954'
+   }else mbw.classList.remove('show')
+   const done=cp.status==='won'||cp.status==='failed'
+   mres.classList.toggle('show',done&&!t.cineActive)
+   mres.classList.toggle('fail',cp.status==='failed')
+   if(done){
+    $('mrkicker').textContent=cp.title
+    $('mrtitle').textContent=cp.status==='won'?'Görev tamamlandı':'Görev başarısız'
+    $('mrdesc').textContent=cp.status==='won'?('+'+cp.earnedReward+' puan Hangar cüzdanına eklendi.'):'Tekrar deneyebilir veya Hangar üzerinden başka görev seçebilirsin.'
+   }
+   if(cp.targetPos&&cp.status==='active'&&!t.cineActive&&!t.crashed){
+    const tv=new V(...cp.targetPos),dist=Math.round(tv.distanceTo(cam.position))
+    const p=tv.clone().project(cam)
+    let sx=(p.x*.5+.5)*innerWidth,sy=(-p.y*.5+.5)*innerHeight
+    if(p.z>1){sx=innerWidth-sx;sy=innerHeight-42}
+    sx=clamp(sx,56,innerWidth-56);sy=clamp(sy,72,innerHeight-152)
+    om.style.display='block';om.style.left=sx+'px';om.style.top=sy+'px'
+    om.className=cp.barTone==='safe'?'safe':cp.barTone==='danger'?'danger':''
+    $('objtxt').textContent=dist+' m · '+cp.targetLabel
+   }else om.style.display='none'
+  }else{
+   mbw.classList.remove('show');mres.classList.remove('show');om.style.display='none'
+   if(t.mission){
+    $('mistitle').textContent='Aktif görev'
+    $('mistxt').textContent=t.mission.label+' ('+t.mission.prog+'/'+t.mission.goal+') · +'+t.mission.reward
+   }
   }
+  const up=t.upgrades||{},tags=[]
+  if(up.rapidCannon)tags.push('<span>Hızlı top</span>')
+  if(up.multiLock)tags.push('<span>4× kilit</span>')
+  if(up.nanoRepair)tags.push('<span>Oto onarım</span>')
+  $('upgs').innerHTML=tags.join('')
   document.body.classList.toggle('cinema',t.cineActive)
   document.body.classList.toggle('frozen',t.frozen)
-  if(t.cineActive)$('cinetxt').textContent=t.cineLabel||'YAVAŞ ÇEKİM · İNFİLAK'
+  if(t.cineActive)$('cinetxt').textContent=t.cineLabel||'Yavaş çekim'
   $('hspd').textContent=t.speedKmh+' km/h'
   $('halt').textContent=t.agl+' m'
   $('hthr').textContent=t.throttlePct+'%'
@@ -980,11 +1040,11 @@ function animate(){
    })
   }
   $('samwarn').classList.toggle('show',t.samIncoming&&!t.cineActive)
-  // Boss HP Bar & Aerobatic Parkur Pill
-  const bh=$('bosshud');bh.classList.toggle('show',!!t.heliBoss)
-  if(t.heliBoss){$('bossname').textContent='☠ '+t.heliBoss.name.toLocaleUpperCase('tr-TR');$('bossbar').style.width=t.heliBoss.hp+'%';$('bosshp').textContent='%'+t.heliBoss.hp}
+  // Boss HP Bar & Aerobatic Parkur Pill (skip duplicate boss bar in mm_boss since #missionhud shows it)
+  const bh=$('bosshud');bh.classList.toggle('show',!!t.heliBoss&&!(cp&&cp.id==='mm_boss'))
+  if(t.heliBoss){$('bossname').textContent=t.heliBoss.name.toLocaleUpperCase('tr-TR');$('bossbar').style.width=t.heliBoss.hp+'%';$('bosshp').textContent='%'+t.heliBoss.hp}
   const rh=$('ringhud');rh.classList.toggle('show',ws.courseOn)
-  if(ws.courseOn)$('ringtxt').textContent='🏁 PARKUR '+ws.ringIdx+'/'+ws.ringTotal+' · '+ws.courseTime.toFixed(1)+'s'+(ws.bestCourse?' (EN İYİ '+ws.bestCourse.toFixed(1)+'s)':'')
+  if(ws.courseOn)$('ringtxt').textContent='Parkur '+ws.ringIdx+'/'+ws.ringTotal+' · '+ws.courseTime.toFixed(1)+'s'+(ws.bestCourse?' (En iyi '+ws.bestCourse.toFixed(1)+'s)':'')
   drawAttitude(t.pitchAngle,t.rollAngle)
   planeSim.drawRadar(radCtx,224)
 
@@ -995,7 +1055,7 @@ function animate(){
    const p=locks[0].pos.clone().project(cam)
    if(p.z<1){
     lb.style.display='block';lb.style.left=(p.x*.5+.5)*innerWidth+'px';lb.style.top=(-p.y*.5+.5)*innerHeight+'px'
-    $('locktxt').textContent=(locks.length>1?'🔒×'+locks.length+' ':'🔒 ')+locks[0].name.toLocaleUpperCase('tr-TR')
+    $('locktxt').textContent=(locks.length>1?('KİLİT ×'+locks.length+' · '):'')+locks[0].name.toLocaleUpperCase('tr-TR')
    }else lb.style.display='none'
   }else lb.style.display='none'
   mLocks.forEach((el,idx)=>{
@@ -1016,22 +1076,22 @@ function animate(){
 
   const alertEl=$('falert');alertEl.style.display=''
   let msg='',warn=false
-  if(t.crashed){msg='İNFİLAK! '+(t.lastZone||'HEDEF')+' HASAR ALDI · R İLE YENİ UÇAK';warn=true}
-  else if(t.paused)msg='DURAKLATILDI · P İLE DEVAM ET'
-  else if(t.inTornado){msg='🌪 HORTUM ÇEKİMİNDE! KURTULMAK İÇİN [B] TURBO VER!';warn=true}
+  if(t.crashed){msg='İnfilak · '+(t.lastZone||'Hedef')+' hasar aldı · [R] yeni uçak';warn=true}
+  else if(t.paused)msg='Duraklatıldı · [P] devam'
+  else if(t.inTornado){msg='Hortum çekiminde · Kurtulmak için [B] turbo';warn=true}
   else if(t.toastMsg){msg=t.toastMsg;warn=t.toastWarn}
-  else if(t.stalled){msg='STALL · HIZLAN VEYA BURNU İNDİR';warn=true}
-  else if(t.outOfBounds){msg='KAMPÜSTEN UZAKLAŞIYORSUN · GERİ DÖN';warn=true}
-  else if(t.onGround)msg='PİSTTE · SHIFT İLE GAZ VER, S İLE KALK'
+  else if(t.stalled){msg='Stall · Hızlan veya burnu indir';warn=true}
+  else if(t.outOfBounds){msg='Kampüs sınırına yaklaştın · Geri dön';warn=true}
+  else if(t.onGround)msg='Pistte · Shift ile gaz ver, S ile kalk'
   alertEl.textContent=msg;alertEl.classList.toggle('show',!!msg);alertEl.classList.toggle('warn',warn)
   const zh=$('zhud'),z=t.zoneHud
   zh.classList.toggle('show',!!z)
   if(z){
-   $('zname').textContent=z.name.toUpperCase()
+   $('zname').textContent=z.name.toLocaleUpperCase('tr-TR')
    $('zhp').textContent='%'+z.hp
    $('zbar').style.width=z.hp+'%'
-   $('zbar').style.background=z.frozen?'#7eeeff':z.emp?'#55d8ff':z.hp>50?'#ff9838':'#e63b26'
-   const tag=z.collapsed?'🔥 ÇÖKTÜ':z.frozen?'❄ DONMUŞ (2×)':z.emp?'⚡ EMP':''
+   $('zbar').style.background=z.frozen?'#8ad4e6':z.emp?'#7ea8c4':z.hp>50?'#d1a954':'#dc453a'
+   const tag=z.collapsed?'ÇÖKTÜ':z.frozen?'DONMUŞ 2×':z.emp?'EMP':''
    $('ztag').textContent=tag;$('ztag').style.display=tag?'inline':'none'
   }
  }else{
@@ -1052,13 +1112,13 @@ function animate(){
   campusEnv.update(dt*ts,evening)
   $('stormfx').style.opacity=ws.stormFlash>0.01?String(ws.stormFlash*.82):'0'
   $('gforce').style.opacity='0'
-  $('enemymark').style.display='none';$('samwarn').classList.remove('show');$('bosshud').classList.remove('show');$('ringhud').classList.remove('show')
+  $('enemymark').style.display='none';$('objmark').style.display='none';$('samwarn').classList.remove('show');$('bosshud').classList.remove('show');$('ringhud').classList.remove('show');$('missionres').classList.remove('show')
   mLocks.forEach(el=>el.style.display='none')
   // Ground FPS Stinger Lock Diamond & Car Speedometer!
   const lb=$('lockbox')
   if(walking&&!es.driving&&es.groundLock){
    const p=es.groundLock.pos.clone().project(cam)
-   if(p.z<1){lb.style.display='block';lb.style.left=(p.x*.5+.5)*innerWidth+'px';lb.style.top=(-p.y*.5+.5)*innerHeight+'px';$('locktxt').textContent='🚀 STINGER · '+es.groundLock.name.toLocaleUpperCase('tr-TR')}
+   if(p.z<1){lb.style.display='block';lb.style.left=(p.x*.5+.5)*innerWidth+'px';lb.style.top=(-p.y*.5+.5)*innerHeight+'px';$('locktxt').textContent='STINGER · '+es.groundLock.name.toLocaleUpperCase('tr-TR')}
    else lb.style.display='none'
   }else lb.style.display='none'
   if(es.driving)$('carspd').textContent=es.carSpeedKmh+' km/h'

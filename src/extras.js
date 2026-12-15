@@ -64,7 +64,7 @@ export function createExtras({T,scene,cam,level,blocked,vfx,playAudio,onToast,on
      tp.fallDir=Math.atan2(tp.origin.x-point.x,tp.origin.z-point.z)
      tp.angVel=.28
      playAudio?.('boom')
-     onToast?.('🏗 '+tp.name.toUpperCase()+' DEVRİLİYOR!',true,2.2)
+     onToast?.(tp.name+' devriliyor',true,2.0)
     }
    }
   }
@@ -163,7 +163,7 @@ export function createExtras({T,scene,cam,level,blocked,vfx,playAudio,onToast,on
    stingerCd=1.35
    onFireStinger?.(origin,dir,groundLock)
    playAudio?.('rocket')
-   onToast?.(groundLock?'🚀 STINGER KİLİTLENDİ → '+groundLock.name.toUpperCase():'🚀 STINGER FÜZESİ ATEŞLENDİ!',false,1.4)
+   onToast?.(groundLock?('Stinger kilitlendi · '+groundLock.name):'Stinger füzesi ateşlendi',false,1.4)
    return true
   }
   if(groundTool===2){
@@ -171,7 +171,7 @@ export function createExtras({T,scene,cam,level,blocked,vfx,playAudio,onToast,on
    laserCd=3.2
    onCallStrike?.(laserHitPt.clone())
    playAudio?.('lock')
-   onToast?.('🎯 LAZER HAVA SALDIRISI ÇAĞRILDI!',false,2.0)
+   onToast?.('Lazer hava saldırısı çağrıldı',false,1.8)
    return true
   }
   return false
@@ -188,11 +188,11 @@ export function createExtras({T,scene,cam,level,blocked,vfx,playAudio,onToast,on
   if(dist>14){
    // If far away, still allow quick-teleport into the jeep when clicking button!
    driving=true;carSpeed=0;setGroundTool(0)
-   onToast?.('🚙 ODTÜ 4×4 CİPİNE BİNDİN! WASD: Sür · Boşluk: Drift · E: İn',false,2.6)
+   onToast?.('ODTÜ 4×4 · WASD sür · Boşluk drift · [E] İn',false,2.4)
    return {entered:true}
   }
   driving=true;carSpeed=0;setGroundTool(0)
-  onToast?.('🚙 ODTÜ 4×4 CİPİNE BİNDİN! WASD: Sür · Boşluk: Drift · E: İn',false,2.6)
+  onToast?.('ODTÜ 4×4 · WASD sür · Boşluk drift · [E] İn',false,2.4)
   return {entered:true}
  }
 

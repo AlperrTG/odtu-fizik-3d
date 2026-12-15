@@ -1,151 +1,268 @@
-<!doctype html><html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>ODTÜ Fizik · Mimari gezinti &amp; Savaş uçağı</title>
+<!doctype html><html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>ODTÜ Fizik — 3D Gezinti ve Uçuş</title>
 <style>
-*{box-sizing:border-box}body{margin:0;overflow:hidden;background:#172526;font:14px -apple-system,BlinkMacSystemFont,Arial;color:white;user-select:none}canvas{display:block;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}#ui{position:fixed;inset:0;pointer-events:none;background:linear-gradient(#0b161e73,transparent 24%,transparent 75%,#07101685)}
-body.flying #ui{background:radial-gradient(circle at 50% 50%,transparent 52%,#140b0968 100%),linear-gradient(#120e0c7a,transparent 22%,transparent 75%,#0e0a098f)}
+:root{
+ --bg:rgba(16,19,21,.88);
+ --bg-solid:#121517;
+ --surf:#1b1f22;
+ --surf-hi:#262b2f;
+ --line:rgba(255,255,255,.13);
+ --line-hi:rgba(255,255,255,.26);
+ --ink:#f2ede4;
+ --muted:#9aa2a6;
+ --crimson:#c8372d;
+ --crimson-hi:#dc453a;
+ --brass:#d1a954;
+ --sage:#5ca978;
+ --mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+ --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;overflow:hidden;background:#14181a;font:14px var(--sans);color:var(--ink);user-select:none;-webkit-font-smoothing:antialiased}
+canvas{display:block;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
+#ui{position:fixed;inset:0;pointer-events:none;background:linear-gradient(rgba(10,12,14,.42),transparent 22%,transparent 78%,rgba(10,12,14,.52))}
+body.flying #ui{background:radial-gradient(circle at 50% 50%,transparent 58%,rgba(12,10,9,.36) 100%),linear-gradient(rgba(12,12,12,.48),transparent 20%,transparent 78%,rgba(12,12,12,.56))}
 #bflash{position:fixed;inset:0;pointer-events:none;background:radial-gradient(circle,#ffbd66cc,#e0481999 55%,#3a0d0666);opacity:0;transition:opacity .45s ease-out;z-index:2}
-#bflash.hit{opacity:.82;transition:none}#bflash.graze{opacity:.42;transition:none}
-#stormfx{position:fixed;inset:0;pointer-events:none;background:radial-gradient(circle at 50% 25%,rgba(225,242,255,.85),rgba(170,210,255,.35) 65%,transparent);opacity:0;z-index:2}
+#bflash.hit{opacity:.8;transition:none}#bflash.graze{opacity:.4;transition:none}
+#stormfx{position:fixed;inset:0;pointer-events:none;background:radial-gradient(circle at 50% 25%,rgba(225,242,255,.8),rgba(170,210,255,.3) 65%,transparent);opacity:0;z-index:2}
 #gforce{position:fixed;inset:0;pointer-events:none;background:radial-gradient(circle at 50% 50%,transparent 36%,rgba(0,0,0,.92) 100%);opacity:0;z-index:2;transition:opacity .1s linear}
 #optfx{display:none;position:fixed;inset:0;pointer-events:none;z-index:2}
-body.flir canvas{filter:grayscale(1) contrast(1.88) brightness(1.06)}
-body.nvg canvas{filter:sepia(1) hue-rotate(68deg) saturate(2.55) brightness(1.06) contrast(1.25)}
+body.flir canvas{filter:grayscale(1) contrast(1.85) brightness(1.05)}
+body.nvg canvas{filter:sepia(1) hue-rotate(68deg) saturate(2.4) brightness(1.05) contrast(1.22)}
 body.flir #optfx{display:block;background:radial-gradient(circle at 50% 50%,transparent 58%,rgba(0,0,0,.55) 100%),repeating-linear-gradient(0deg,rgba(255,255,255,.04) 0 1px,transparent 1px 3px)}
-body.flir #optfx:after{content:'FLIR · WHOT TERMAL OPTİK';position:fixed;top:15vh;left:3vw;font:700 10.5px ui-monospace,monospace;letter-spacing:.14em;color:#fff;background:#000a;padding:3px 8px;border:1px solid #fff5;border-radius:4px}
+body.flir #optfx:after{content:'FLIR · TERMAL';position:fixed;bottom:20vh;left:3vw;font:600 10px var(--mono);letter-spacing:.14em;color:#fff;background:#000a;padding:3px 7px;border:1px solid #fff4;border-radius:3px}
 body.nvg #optfx{display:block;background:radial-gradient(circle at 50% 50%,rgba(60,255,110,.06) 46%,rgba(0,22,6,.82) 96%),repeating-linear-gradient(0deg,rgba(80,255,130,.07) 0 1px,transparent 1px 3px)}
-body.nvg #optfx:after{content:'NVG GEN-3 · GECE GÖRÜŞÜ';position:fixed;top:15vh;left:3vw;font:700 10.5px ui-monospace,monospace;letter-spacing:.14em;color:#7dff9a;background:#031808c8;padding:3px 8px;border:1px solid #5aff8855;border-radius:4px}
-#bosshud,#ringhud,#freezehud{display:none;position:fixed;left:50%;transform:translateX(-50%);pointer-events:none;z-index:4;padding:6px 14px;border-radius:10px;backdrop-filter:blur(12px);align-items:center;gap:10px;font:700 11.5px ui-monospace,monospace;letter-spacing:.06em}
-#bosshud{top:calc(4vh + 144px);background:#280914e6;border:1.5px solid #ff429899;color:#ffd0e6;box-shadow:0 4px 20px #ff186844}
-#bosshud .bbar{width:130px;height:7px;border-radius:4px;background:#ffffff24;overflow:hidden}#bosshud .bbar i{display:block;height:100%;background:linear-gradient(90deg,#ff2e63,#ff9442);transition:width .12s linear}
-#ringhud{top:14vh;left:auto;right:3vw;transform:none;background:#091f28e0;border:1px solid #42e8ff88;color:#9ef4ff}
-#freezehud{top:4vh;background:#101820eb;border:1.5px solid #ffd46699;color:#ffe699}
-body.flying #bosshud.show,body.flying #ringhud.show{display:flex}
-body.frozen #freezehud{display:flex}
-body.frozen #fhud,body.frozen #wbar,body.frozen #radar,body.frozen #reticle,body.frozen #falert,body.frozen #zhud,body.frozen #tip,body.frozen #bosshud,body.frozen #ringhud,body.frozen #missionhud{opacity:0;pointer-events:none}
-body.cinema #bosshud,body.cinema #ringhud,body.cinema #missionhud{opacity:0}
-#missionhud{display:none;position:fixed;top:14.5vh;left:3vw;pointer-events:none;z-index:4;padding:6px 11px;border-radius:10px;background:#121a1ee0;border:1px solid #ffd46655;backdrop-filter:blur(10px);font:600 11px system-ui;color:#f5ebd6;flex-direction:column;gap:3px;max-width:255px}
-body.flying #missionhud{display:flex}
-#missionhud small{font:700 9.5px ui-monospace,monospace;letter-spacing:.1em;color:#ffd466;opacity:.9}#missionhud small:before{display:none}
-#upgs{display:flex;gap:4px;flex-wrap:wrap;margin-top:2px}#upgs span{font:700 9px ui-monospace,monospace;padding:1px 5px;border-radius:4px;background:#42f58d22;border:1px solid #42f58d66;color:#7dffb2}
-#gbar{display:none;position:absolute;bottom:11.8vh;left:50%;transform:translateX(-50%);padding:4px 6px;gap:4px;border-color:#fff3;background:#111d21e6}
-body.walking #gbar{display:flex}
-body.flying #gbar{display:none}
-#gbar button{padding:7px 10px;font-size:11.5px;display:flex;align-items:center;gap:4px}
-#gbar kbd{font:700 10px ui-monospace,monospace;background:#ffffff1f;border-radius:4px;padding:1px 4px}
-#carhud{display:none;position:fixed;top:4vh;left:50%;transform:translateX(-50%);pointer-events:none;padding:8px 16px;border-radius:12px;background:#141b1ee6;border:1px solid #ff884466;font:700 13px ui-monospace,monospace;letter-spacing:.08em;color:#ffe6c8;z-index:4}
-body.driving #carhud{display:block}
-#labbar{display:none;position:fixed;top:11.5vh;left:50%;transform:translateX(-50%);padding:5px 8px;gap:6px;border-radius:12px;background:#0e2026eb;border:1.5px solid #48e5ff66;z-index:5;align-items:center}
-#labbar.show{display:flex}
-#labbar button{padding:6px 10px;font-size:11.5px;border-radius:8px}
-#floorbar{display:none;position:fixed;left:2.2vw;top:50%;transform:translateY(-50%);flex-direction:column;gap:3px;padding:6px;border-radius:14px;background:#0f191ee8;border:1px solid #d6ad4a55;backdrop-filter:blur(14px);z-index:5;pointer-events:auto}
-#floorbar.show{display:flex}
-body.flying #floorbar,body.inmenu #floorbar{display:none}
-#floorbar small{font:700 8.5px ui-monospace,monospace;letter-spacing:.14em;color:#ffd878;text-align:center;padding:2px 4px 4px}#floorbar small:before{display:none}
-#floorbar button{padding:5px 8px;font-size:10.5px;border-radius:7px;background:transparent;border:1px solid transparent;text-align:left;white-space:nowrap;display:flex;align-items:center;gap:6px}
-#floorbar button:hover{background:#ffffff1a}
-#floorbar button b{font:800 10px ui-monospace,monospace;width:16px;height:16px;border-radius:4px;background:#ffffff18;display:inline-flex;align-items:center;justify-content:center;color:#ffd878}
-#floorbar button.on b{background:#1d2624;color:#fff6df}
-.mlock{display:none;position:fixed;width:32px;height:32px;pointer-events:none;transform:translate(-50%,-50%);z-index:3}
-.mlock:before{content:'';position:absolute;inset:0;border:2px solid #ff7a38;box-shadow:0 0 10px #ff5a2488;border-radius:3px;transform:rotate(45deg)}
-#shockfx{position:fixed;inset:0;pointer-events:none;z-index:3;opacity:0;background:radial-gradient(circle at 50% 50%,transparent 34%,rgba(255,215,160,.26) 46%,rgba(255,105,35,.16) 58%,transparent 72%);transform:scale(.45);transition:none}
+body.nvg #optfx:after{content:'NVG · GECE GÖRÜŞÜ';position:fixed;bottom:20vh;left:3vw;font:600 10px var(--mono);letter-spacing:.14em;color:#7dff9a;background:#031808c8;padding:3px 7px;border:1px solid #5aff8855;border-radius:3px}
+#shockfx{position:fixed;inset:0;pointer-events:none;z-index:3;opacity:0;background:radial-gradient(circle at 50% 50%,transparent 34%,rgba(255,215,160,.24) 46%,rgba(255,105,35,.14) 58%,transparent 72%);transform:scale(.45);transition:none}
 #shockfx.pulse{opacity:0;transform:scale(2.1);transition:transform .52s cubic-bezier(.16,.84,.3,1),opacity .52s ease-out}
-#cineTop,#cineBot{position:fixed;left:0;right:0;height:0;background:#060708;pointer-events:none;transition:height .28s ease;z-index:6}
+#cineTop,#cineBot{position:fixed;left:0;right:0;height:0;background:#08090a;pointer-events:none;transition:height .28s ease;z-index:6}
 #cineTop{top:0}#cineBot{bottom:0;display:flex;align-items:center;justify-content:center;overflow:hidden}
 body.cinema #cineTop,body.cinema #cineBot{height:9.5vh}
-body.cinema header,body.cinema footer,body.cinema #fhud,body.cinema #wbar,body.cinema #radar,body.cinema #tip,body.cinema #falert,body.cinema #zhud,body.cinema #reticle,body.cinema #notes{opacity:0;pointer-events:none}
-#cinecap{font:650 13px ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.18em;color:#ffd98a;text-transform:uppercase;display:flex;align-items:center;gap:14px;opacity:0;transition:opacity .25s}
-body.cinema #cinecap{opacity:1}
-#cinecap small{font-size:10px;opacity:.65;letter-spacing:.12em;color:#fff}#cinecap small:before{display:none}
-#reticle{display:none;position:fixed;left:50%;top:50%;width:44px;height:44px;transform:translate(-50%,-50%);pointer-events:none;border:1.5px solid #ffd466a8;border-radius:50%;box-shadow:0 0 8px #0008}
-#reticle:before,#reticle:after{content:'';position:absolute;background:#ffd466cc}
-#reticle:before{left:50%;top:-7px;bottom:-7px;width:1.5px;transform:translateX(-50%)}
-#reticle:after{top:50%;left:-7px;right:-7px;height:1.5px;transform:translateY(-50%)}
+body.cinema header,body.cinema footer,body.cinema #fhud,body.cinema #wbar,body.cinema #radar,body.cinema #tip,body.cinema #falert,body.cinema #zhud,body.cinema #reticle,body.cinema #notes,body.cinema #bosshud,body.cinema #ringhud,body.cinema #missionhud,body.cinema #objmark{opacity:0;pointer-events:none}
+#cinecap{font:600 12px var(--mono);letter-spacing:.14em;color:var(--ink);text-transform:uppercase;display:flex;align-items:center;gap:14px;opacity:0;transition:opacity .25s}
+body.cinema #cinecap{opacity:1}#cinecap small{font-size:10px;opacity:.6;letter-spacing:.1em;color:var(--muted)}#cinecap small:before{display:none}
+
+/* Shared architectural surface */
+button,nav,aside,#fhud,#falert{font:500 12.5px var(--sans);cursor:pointer;pointer-events:auto;color:var(--ink);border:1px solid var(--line);background:var(--bg);padding:8px 12px;backdrop-filter:blur(14px);border-radius:7px;transition:background .14s,border-color .14s,color .14s}
+button:hover{background:var(--surf-hi);border-color:var(--line-hi)}
+button:focus{outline:none}button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+nav{padding:3px;gap:2px}nav button{background:transparent;border:1px solid transparent;backdrop-filter:none;border-radius:5px;padding:6px 10px}
+nav button:hover{background:rgba(255,255,255,.08);border-color:transparent}
+.on{background:var(--ink)!important;color:#141719!important;border-color:var(--ink)!important;font-weight:600}
+kbd{font:600 9.5px var(--mono);background:rgba(255,255,255,.12);border-radius:3px;padding:1px 4px;color:var(--ink)}
+.on kbd{background:rgba(0,0,0,.15);color:#141719}
+.ico{width:13px;height:13px;display:inline-block;vertical-align:-2px;flex:none;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+header,footer,.row,nav{display:flex;align-items:center;gap:6px;transition:opacity .2s}
+header,footer{position:absolute;left:2.6vw;right:2.6vw;justify-content:space-between}
+header{top:3vh;align-items:flex-start}footer{bottom:3vh}
+h1{margin:4px 0 0;font-size:clamp(22px,2.8vw,38px);font-weight:580;letter-spacing:-.04em;text-shadow:0 1px 10px rgba(0,0,0,.28)}
+small{font-size:10.5px;font-weight:600;letter-spacing:.18em;color:var(--ink)}
+small:before{content:'';display:inline-block;width:16px;height:3px;background:var(--crimson);margin-right:8px;vertical-align:3px}
+header .row button{padding:7px 9px;font-size:12px;display:inline-flex;align-items:center;gap:6px}
+header .row button.icbtn{padding:7px 8px}
+#physbtn{border-left:2px solid var(--crimson)}
+body.flying #qualbtn,body.flying #rain,body.flying #snow{display:none}
+body.flying #physbtn .plong{display:none}
+#fly{background:var(--crimson);border-color:var(--crimson);color:#fff;font-weight:600}
+#fly:hover{background:var(--crimson-hi);border-color:var(--crimson-hi)}
+body.flying #fly{background:var(--bg);border-color:var(--line-hi);color:var(--ink)}
+body.flying #fly:hover{background:var(--surf-hi)}
+
+aside{position:absolute;right:2.6vw;top:12vh;line-height:1.68;max-width:min(380px,92vw);cursor:auto;max-height:74vh;overflow:auto;z-index:8;padding:16px 18px;font-size:13px}
+a{pointer-events:auto;color:inherit}
+#notes{position:absolute;right:2.6vw;bottom:7px;font-size:10px;color:rgba(242,237,228,.72)}
+#tip{position:absolute;bottom:16vh;left:50%;transform:translateX(-50%);font-weight:500;font-size:12px;color:rgba(242,237,228,.9);text-shadow:0 1px 6px rgba(0,0,0,.75);white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+#mobile,#fmobile,#fhud,#fbar,#wbar,#fpause,#falert,#radar{display:none}
+body.inmenu #ui{display:none}
+
+/* Editorial launch / disclaimer screen */
+#intro{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(10,12,14,.84);backdrop-filter:blur(10px);transition:opacity .3s ease}
+#intro.hide{opacity:0;pointer-events:none}
+.icard{width:min(490px,94vw);padding:28px 30px;border-radius:8px;background:var(--bg-solid);border:1px solid var(--line-hi);border-left:3px solid var(--crimson);box-shadow:0 24px 64px rgba(0,0,0,.62);display:flex;flex-direction:column;gap:16px}
+.ieye{font:600 10.5px var(--mono);letter-spacing:.16em;color:var(--muted);text-transform:uppercase}
+.icard h2{margin:0;font-size:clamp(22px,2.8vw,28px);font-weight:600;letter-spacing:-.035em;line-height:1.15}
+.icard .ilead{margin:-8px 0 0;font-size:13.5px;color:var(--muted);line-height:1.5}
+.ibox{padding:14px 16px;border-radius:6px;background:var(--surf);border:1px solid var(--line);line-height:1.6;font-size:13px;color:var(--ink)}
+.ibox strong{display:block;margin-bottom:6px;font:600 10.5px var(--mono);letter-spacing:.12em;color:var(--muted);text-transform:uppercase}
+.ilist{margin:0;padding-left:16px;display:flex;flex-direction:column;gap:6px;color:rgba(242,237,228,.88)}
+#introOk{width:100%;padding:12px 16px;font:600 13.5px var(--sans);border-radius:6px;background:var(--crimson);border:1px solid var(--crimson);color:#fff;letter-spacing:.01em}
+#introOk:hover{background:var(--crimson-hi);border-color:var(--crimson-hi)}
+
+/* Docked 3D Hangar with Missions & Aircraft tabs */
+#menu{position:fixed;inset:0;z-index:12;display:none;align-items:center;padding:3vh 2.8vw;background:linear-gradient(90deg,rgba(10,12,14,.86) 0%,rgba(10,12,14,.58) 38%,rgba(10,12,14,.08) 72%,transparent 100%);pointer-events:auto}
+body.inmenu #menu{display:flex}
+.mcard{width:min(436px,94vw);max-height:92vh;display:flex;flex-direction:column;border-radius:8px;background:rgba(16,19,21,.92);border:1px solid var(--line-hi);backdrop-filter:blur(18px);box-shadow:0 20px 60px rgba(0,0,0,.55);overflow:hidden}
+.mhead{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:18px 20px 12px}
+.mcard h2{margin:3px 0 0;font-size:20px;font-weight:600;letter-spacing:-.03em}
+.mcard .sub{font:600 10px var(--mono);letter-spacing:.16em;color:var(--muted);text-transform:uppercase}
+.wallet{padding:5px 9px;border-radius:5px;background:var(--surf);border:1px solid rgba(209,169,84,.36);color:var(--brass);font:650 11.5px var(--mono);white-space:nowrap}
+.mtabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:0 20px 10px;padding:3px;border-radius:6px;background:var(--surf);border:1px solid var(--line)}
+.mtabs button{border:none;background:transparent;padding:7px 10px;font:600 12px var(--sans);color:var(--muted);border-radius:4px}
+.mtabs button:hover{color:var(--ink);background:rgba(255,255,255,.04)}
+.mtabs button.on{background:var(--ink)!important;color:#141719!important}
+#mshopmsg{display:none;margin:0 20px 8px;padding:7px 10px;border-radius:5px;background:rgba(200,55,45,.16);border:1px solid rgba(200,55,45,.42);color:#f5c8c4;font:500 11.5px var(--sans)}
+#mshopmsg.ok{background:rgba(92,169,120,.16);border-color:rgba(92,169,120,.42);color:#c4ebd2}
+.mbody{flex:1;overflow:auto;padding:2px 20px 12px;display:flex;flex-direction:column;gap:11px}
+.mpane{display:none;flex-direction:column;gap:10px}.mpane.on{display:flex;background:transparent!important;color:inherit!important;border:none!important;font-weight:400!important}
+
+/* Mission cards inside Hangar */
+.mlist{display:flex;flex-direction:column;gap:6px}
+.mitem{width:100%;text-align:left;padding:10px 12px;border-radius:6px;background:var(--surf);border:1px solid var(--line);border-left:2px solid transparent;display:flex;flex-direction:column;gap:4px;cursor:pointer;transition:background .14s,border-color .14s}
+.mitem:hover{background:var(--surf-hi);border-color:var(--line-hi)}
+.mitem.sel{background:rgba(200,55,45,.12);border-color:rgba(200,55,45,.45);border-left:3px solid var(--crimson)}
+.mitem.locked{opacity:.72}.mitem.locked:hover{opacity:.95}
+.mitem-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.mitem-title{font:600 13px var(--sans);color:var(--ink)}
+.mitem-meta{font:600 9.5px var(--mono);letter-spacing:.08em;color:var(--muted);text-transform:uppercase;display:flex;align-items:center;gap:6px;white-space:nowrap}
+.mitem-meta .rew{color:var(--brass)}.mitem-meta .done{color:var(--sage)}.mitem-meta .cost{color:var(--ink);background:rgba(255,255,255,.1);padding:1px 5px;border-radius:3px}
+.mitem-desc{font-size:11.5px;line-height:1.45;color:var(--muted)}
+
+/* Craft & upgrade controls */
+.msec{display:flex;flex-direction:column;gap:5px}
+.msec label{font:600 9.5px var(--mono);letter-spacing:.14em;color:var(--muted);text-transform:uppercase}
+.mgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
+.mgrid2{display:grid;grid-template-columns:repeat(2,1fr);gap:5px}
+.mchip{padding:7px 8px;border-radius:5px;border:1px solid var(--line);background:var(--surf);color:var(--ink);font:500 11.5px var(--sans);cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:5px;white-space:nowrap}
+.mgrid .mchip{flex-direction:column;align-items:flex-start;gap:2px;padding:7px 9px}
+.mchip:hover{background:var(--surf-hi);border-color:var(--line-hi)}
+.mchip.on{background:var(--ink)!important;color:#141719!important;border-color:var(--ink)!important;font-weight:600}
+.mchip.locked{color:var(--muted)}
+.mchip .pr{font:600 9.5px var(--mono);color:var(--brass);margin-left:auto}
+.mgrid .mchip .pr{margin-left:0}
+.mchip.on .pr{color:#141719}
+.sw{width:10px;height:10px;border-radius:50%;border:1px solid rgba(255,255,255,.45);flex:none}
+.mchip-l{display:inline-flex;align-items:center;gap:6px;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.srow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.sdot{width:24px;height:24px;border-radius:50%;border:1.5px solid rgba(255,255,255,.32);cursor:pointer;transition:transform .14s,border-color .14s;display:flex;align-items:center;justify-content:center;font:700 8px var(--mono);color:#141719;padding:0}
+.sdot:hover{transform:scale(1.08)}.sdot.on{border:2px solid var(--ink);transform:scale(1.12)}.sdot.locked{opacity:.55}
+.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:7px 14px;background:rgba(0,0,0,.24);padding:9px 11px;border-radius:5px;border:1px solid var(--line)}
+.stat{display:flex;flex-direction:column;gap:3px}
+.stat span{font:600 9.5px var(--mono);color:var(--muted);display:flex;justify-content:space-between}
+.stat em{font-style:normal;color:var(--ink)}
+.stat i{display:block;height:3px;border-radius:2px;background:rgba(255,255,255,.12);overflow:hidden}
+.stat i b{display:block;height:100%;background:var(--ink);transition:width .2s}
+
+.mfoot{padding:12px 20px 16px;border-top:1px solid var(--line);background:rgba(12,14,16,.7);display:flex;flex-direction:column;gap:7px}
+.mselbar{display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:var(--muted)}
+.mselbar b{color:var(--ink);font-weight:600}
+.macts{display:grid;grid-template-columns:1fr auto;gap:6px}
+.mgo{background:var(--crimson)!important;border-color:var(--crimson)!important;color:#fff!important;font:600 13px var(--sans)!important;padding:10px 14px!important;border-radius:6px;text-align:center}
+.mgo:hover{background:var(--crimson-hi)!important;border-color:var(--crimson-hi)!important}
+#mStartExp{padding:10px 12px;font:500 12.5px var(--sans);background:var(--surf);border-color:var(--line);color:var(--ink)}
+#mStartExp:hover{background:var(--surf-hi);border-color:var(--line-hi)}
+.mhint{position:fixed;right:2.8vw;bottom:3.2vh;font:500 10.5px var(--mono);letter-spacing:.05em;color:rgba(242,237,228,.86);background:rgba(16,19,21,.72);padding:5px 9px;border-radius:5px;border:1px solid var(--line);pointer-events:none}
+
+/* Interior floor selector & lab controls */
+#labbar{display:none;position:fixed;top:11vh;left:50%;transform:translateX(-50%);padding:4px 6px;gap:4px;border-radius:7px;background:var(--bg);border:1px solid var(--line-hi);backdrop-filter:blur(14px);z-index:5;align-items:center}
+#labbar.show{display:flex}
+#labbar button{padding:5px 9px;font-size:11.5px;border-radius:5px;border-color:transparent;background:transparent}
+#labbar button:hover{background:rgba(255,255,255,.1)}
+#floorbar{display:none;position:fixed;left:2.6vw;top:50%;transform:translateY(-50%);flex-direction:column;gap:2px;padding:6px;border-radius:8px;background:var(--bg);border:1px solid var(--line);backdrop-filter:blur(14px);z-index:5;pointer-events:auto}
+#floorbar.show{display:flex}
+body.flying #floorbar,body.inmenu #floorbar{display:none}
+#floorbar small{font:600 8.5px var(--mono);letter-spacing:.14em;color:var(--muted);text-align:left;padding:2px 6px 5px;border-bottom:1px solid var(--line);margin-bottom:2px}#floorbar small:before{display:none}
+#floorbar button{padding:5px 8px;font-size:11px;border-radius:4px;background:transparent;border:none;text-align:left;white-space:nowrap;display:flex;align-items:center;gap:7px;color:rgba(242,237,228,.86)}
+#floorbar button:hover{background:rgba(255,255,255,.1);color:var(--ink)}
+#floorbar button b{font:650 10px var(--mono);width:16px;height:16px;border-radius:3px;background:rgba(255,255,255,.1);display:inline-flex;align-items:center;justify-content:center;color:var(--ink)}
+#floorbar button.on b{background:#141719;color:var(--ink)}
+
+/* Physics sandbox panel */
+#physpanel{display:none;position:fixed;right:2.6vw;top:11vh;width:min(272px,90vw);padding:13px 15px;border-radius:8px;background:var(--bg);border:1px solid var(--line-hi);backdrop-filter:blur(16px);z-index:7;flex-direction:column;gap:10px;pointer-events:auto;box-shadow:0 12px 32px rgba(0,0,0,.45)}
+#physpanel.open{display:flex}
+#physpanel h3{margin:0;font:600 10.5px var(--mono);letter-spacing:.14em;color:var(--muted);text-transform:uppercase;display:flex;justify-content:space-between;align-items:center}
+#pclose{padding:2px 7px;font-size:11px;border-radius:4px;border-color:transparent;background:transparent;color:var(--muted)}
+#pclose:hover{color:var(--ink);background:rgba(255,255,255,.08)}
+.prow{display:flex;flex-direction:column;gap:4px}.prow span{font:500 11.5px var(--sans);display:flex;justify-content:space-between;color:var(--ink)}
+.prow b{font:600 11px var(--mono);color:var(--muted)}
+.prow input[type=range]{width:100%;accent-color:var(--crimson);cursor:pointer}
+.ppres{display:grid;grid-template-columns:repeat(2,1fr);gap:4px}.ppres button{padding:6px 7px;font-size:11px;border-radius:5px;background:var(--surf)}
+#ptorn{background:var(--surf);border-color:var(--line-hi);font-size:11.5px;padding:7px 10px}
+#ptorn.on{background:var(--crimson)!important;border-color:var(--crimson)!important;color:#fff!important}
+
+/* Flight HUD & mission objective */
+#missionhud{display:none;position:fixed;top:12vh;left:2.6vw;pointer-events:none;z-index:4;padding:9px 12px;border-radius:7px;background:var(--bg);border:1px solid var(--line);border-left:2px solid var(--crimson);backdrop-filter:blur(12px);font:500 12px var(--sans);color:var(--ink);flex-direction:column;gap:4px;min-width:210px;max-width:270px}
+body.flying #missionhud{display:flex}
+#missionhud small{font:600 9.5px var(--mono);letter-spacing:.12em;color:var(--muted);text-transform:uppercase}#missionhud small:before{display:none}
+#mbarwrap{display:none;flex-direction:column;gap:3px;margin-top:3px}
+#mbarwrap.show{display:flex}
+.mbar-h{display:flex;justify-content:space-between;font:600 10px var(--mono);color:var(--muted)}
+.mbar-h em{font-style:normal;color:var(--ink)}
+.mbar-t{height:4px;border-radius:2px;background:rgba(255,255,255,.14);overflow:hidden}
+.mbar-t b{display:block;height:100%;background:var(--brass);transition:width .15s linear}
+#upgs{display:flex;gap:4px;flex-wrap:wrap;margin-top:2px}#upgs span{font:600 9px var(--mono);padding:1px 5px;border-radius:3px;background:rgba(92,169,120,.16);border:1px solid rgba(92,169,120,.38);color:#b8e6c8}
+
+#objmark{display:none;position:fixed;pointer-events:none;transform:translate(-50%,-50%);z-index:3}
+#objmark i{display:block;width:14px;height:14px;margin:0 auto;border:1.5px solid var(--brass);transform:rotate(45deg);background:rgba(16,19,21,.55)}
+#objmark.safe i{border-color:var(--sage)}#objmark.danger i{border-color:var(--crimson-hi)}
+#objmark span{display:block;margin-top:5px;white-space:nowrap;font:600 10px var(--mono);color:var(--ink);background:rgba(16,19,21,.78);padding:2px 6px;border-radius:3px;border:1px solid var(--line)}
+
+#missionres{display:none;position:fixed;left:50%;top:46%;transform:translate(-50%,-50%);z-index:9;width:min(340px,90vw);padding:20px 22px;border-radius:8px;background:var(--bg-solid);border:1px solid var(--line-hi);border-top:3px solid var(--sage);box-shadow:0 20px 56px rgba(0,0,0,.62);flex-direction:column;gap:10px;pointer-events:auto;text-align:left}
+#missionres.fail{border-top-color:var(--crimson)}
+body.flying #missionres.show{display:flex}
+#missionres small{font:600 9.5px var(--mono);letter-spacing:.14em;color:var(--muted);text-transform:uppercase}#missionres small:before{display:none}
+#missionres h3{margin:0;font-size:19px;font-weight:600;letter-spacing:-.025em}
+#missionres p{margin:0;font-size:12.5px;color:var(--muted);line-height:1.45}
+.mres-acts{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:4px}
+#mrRetry{background:var(--crimson);border-color:var(--crimson);color:#fff;font-weight:600}
+#mrRetry:hover{background:var(--crimson-hi)}
+
+#bosshud,#ringhud,#freezehud{display:none;position:fixed;left:50%;transform:translateX(-50%);pointer-events:none;z-index:4;padding:6px 12px;border-radius:6px;background:var(--bg);border:1px solid var(--line-hi);backdrop-filter:blur(12px);align-items:center;gap:10px;font:600 11px var(--mono);letter-spacing:.06em;color:var(--ink)}
+#bosshud{top:calc(3vh + 102px);border-left:2px solid var(--crimson)}
+#bosshud .bbar{width:120px;height:5px;border-radius:2px;background:rgba(255,255,255,.16);overflow:hidden}#bosshud .bbar i{display:block;height:100%;background:var(--crimson-hi);transition:width .12s linear}
+#ringhud{top:12vh;left:auto;right:2.6vw;transform:none;border-left:2px solid var(--brass)}
+#freezehud{top:3vh;border-left:2px solid var(--brass)}
+body.flying #bosshud.show,body.flying #ringhud.show{display:flex}
+body.frozen #freezehud{display:flex}
+body.frozen #fhud,body.frozen #wbar,body.frozen #radar,body.frozen #reticle,body.frozen #falert,body.frozen #zhud,body.frozen #tip,body.frozen #bosshud,body.frozen #ringhud,body.frozen #missionhud,body.frozen #objmark{opacity:0;pointer-events:none}
+
+#gbar{display:none;position:absolute;bottom:10.5vh;left:50%;transform:translateX(-50%)}
+body.walking #gbar{display:flex}body.flying #gbar{display:none}
+#carhud{display:none;position:fixed;top:3vh;left:50%;transform:translateX(-50%);pointer-events:none;padding:7px 14px;border-radius:7px;background:var(--bg);border:1px solid var(--line-hi);font:600 12px var(--mono);letter-spacing:.06em;z-index:4}
+body.driving #carhud{display:block}
+
+.mlock{display:none;position:fixed;width:30px;height:30px;pointer-events:none;transform:translate(-50%,-50%);z-index:3}
+.mlock:before{content:'';position:absolute;inset:0;border:1.5px solid var(--brass);border-radius:2px;transform:rotate(45deg)}
+#reticle{display:none;position:fixed;left:50%;top:50%;width:40px;height:40px;transform:translate(-50%,-50%);pointer-events:none;border:1px solid rgba(242,237,228,.65);border-radius:50%}
+#reticle:before,#reticle:after{content:'';position:absolute;background:rgba(242,237,228,.8)}
+#reticle:before{left:50%;top:-6px;bottom:-6px;width:1px;transform:translateX(-50%)}
+#reticle:after{top:50%;left:-6px;right:-6px;height:1px;transform:translateY(-50%)}
 body.flying.fpv #reticle{display:block}
 #lockbox,#enemymark{display:none;position:fixed;pointer-events:none;transform:translate(-50%,-50%);z-index:3}
-#lockbox{width:42px;height:42px;z-index:3}
-#lockbox:before{content:'';position:absolute;inset:0;border:2px solid #ff4238;box-shadow:0 0 14px #ff382888;border-radius:4px;animation:pulse .35s infinite alternate}
-#lockbox span{position:absolute;top:50px;left:50%;transform:translateX(-50%);white-space:nowrap;font:700 10px ui-monospace,monospace;color:#ff9488;text-shadow:0 1px 4px #000;background:#140908d9;padding:2px 7px;border-radius:4px;border:1px solid #ff423855}
-#enemymark{width:18px;height:18px;border:1.5px solid #ff3c54cc;transform:translate(-50%,-50%) rotate(45deg);box-shadow:0 0 8px #ff203866}
-#enemymark span{position:absolute;top:20px;left:50%;transform:translateX(-50%) rotate(-45deg);white-space:nowrap;font:700 9.5px ui-monospace,monospace;color:#ff8a98;text-shadow:0 1px 3px #000}
-@keyframes pulse{from{transform:scale(.92) rotate(45deg)}to{transform:scale(1.08) rotate(45deg)}}
-#samwarn{display:none;position:fixed;top:22vh;left:50%;transform:translateX(-50%);padding:8px 18px;border-radius:10px;background:#c91c1ce8;border:1.5px solid #ffcfcc;font:750 13px ui-monospace,monospace;letter-spacing:.1em;box-shadow:0 0 28px #ff222299;animation:blink .35s infinite alternate;z-index:4}
+#lockbox{width:38px;height:38px}
+#lockbox:before{content:'';position:absolute;inset:0;border:1.5px solid var(--crimson-hi);border-radius:3px;animation:pulse .38s infinite alternate}
+#lockbox span{position:absolute;top:44px;left:50%;transform:translateX(-50%);white-space:nowrap;font:600 9.5px var(--mono);color:#ffd0cc;background:rgba(16,19,21,.84);padding:2px 6px;border-radius:3px;border:1px solid rgba(200,55,45,.5)}
+#enemymark{width:14px;height:14px;border:1.5px solid var(--crimson-hi);transform:translate(-50%,-50%) rotate(45deg)}
+#enemymark span{position:absolute;top:16px;left:50%;transform:translateX(-50%) rotate(-45deg);white-space:nowrap;font:600 9px var(--mono);color:#ffb4ae;text-shadow:0 1px 3px #000}
+@keyframes pulse{from{transform:scale(.92) rotate(45deg)}to{transform:scale(1.06) rotate(45deg)}}
+#samwarn{display:none;position:fixed;top:21vh;left:50%;transform:translateX(-50%);padding:7px 14px;border-radius:6px;background:rgba(168,32,24,.94);border:1px solid rgba(255,210,204,.55);font:650 11.5px var(--mono);letter-spacing:.08em;animation:blink .38s infinite alternate;z-index:4}
 body.flying #samwarn.show{display:block}
-@keyframes blink{from{opacity:.72}to{opacity:1}}
-header,footer,.row,nav{display:flex;align-items:center;gap:6px;transition:opacity .22s}header,footer{position:absolute;left:3vw;right:3vw;justify-content:space-between}header{top:4vh;align-items:flex-start}footer{bottom:4vh}
-h1{margin:5px 0;font-size:clamp(23px,3vw,44px);font-weight:530;letter-spacing:-.055em;text-shadow:0 2px 9px #0003}small{font-size:11px;font-weight:600;letter-spacing:.2em}small:before{content:'';display:inline-block;width:18px;height:9px;background:#ee4f3f;margin-right:9px}
-button,nav,aside,#fhud,#falert{font:550 13px system-ui;cursor:pointer;pointer-events:auto;color:white;border:1px solid #fff3;background:#111d21d9;padding:11px 14px;backdrop-filter:blur(15px);border-radius:12px}button:hover{background:#384441}button:focus{outline:none}button:focus-visible{outline:2px solid #fff6df;outline-offset:2px}nav{padding:4px}nav button{background:transparent;border:none;backdrop-filter:none;border-radius:8px}.on{background:#fff6df!important;color:#222e2c}aside{position:absolute;right:3vw;top:14vh;line-height:1.75;max-width:min(395px,94vw);cursor:auto;max-height:72vh;overflow:auto;z-index:8}a{pointer-events:auto;color:inherit}#notes{position:absolute;right:3vw;bottom:7px;font-size:10px;opacity:.86}#tip{position:absolute;bottom:18.5vh;width:100%;text-align:center;font-weight:500;text-shadow:0 1px 4px black;padding:0 12px;font-size:12.5px;opacity:.92}#mobile,#fmobile,#fhud,#fbar,#wbar,#fpause,#falert,#radar{display:none}
-header .row button{padding:7px 9px;font-size:11.5px}
-#physbtn{background:#0d2a36e8!important;border:1.5px solid #48e5ffaa!important;color:#a8f5ff!important;font-weight:700!important;box-shadow:0 0 14px #48e5ff40}
-#physbtn.on{background:#48e5ff!important;color:#081a22!important}
-body.inmenu #ui{display:none}
-#intro{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:24px;background:radial-gradient(circle at 50% 42%,rgba(11,18,24,.78),rgba(6,10,14,.92));backdrop-filter:blur(12px);transition:opacity .35s ease}
-#intro.hide{opacity:0;pointer-events:none}
-.icard{width:min(540px,94vw);padding:26px 28px;border-radius:20px;background:rgba(14,22,28,.92);border:1px solid rgba(255,212,102,.32);box-shadow:0 24px 70px rgba(0,0,0,.65);display:flex;flex-direction:column;gap:15px}
-.ibadge{align-self:flex-start;padding:4px 10px;border-radius:99px;background:rgba(72,229,255,.14);border:1px solid rgba(72,229,255,.42);color:#98f2ff;font:700 10px ui-monospace,monospace;letter-spacing:.14em;text-transform:uppercase}
-.icard h2{margin:0;font-size:clamp(22px,3vw,28px);font-weight:650;letter-spacing:-.04em}
-.ibox{padding:14px 16px;border-radius:12px;background:rgba(255,212,102,.08);border:1px solid rgba(255,212,102,.3);line-height:1.6;font-size:13.5px;color:#f3ead6}
-.ibox strong{color:#ffd878;display:block;margin-bottom:6px;font-size:13px;letter-spacing:.04em}
-.ilist{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:5px}
-.iinfo{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;font-size:11.5px;color:#b8c8ce}
-.iinfo div{padding:9px 10px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1);text-align:center}
-.iinfo b{display:block;color:#fff;margin-bottom:2px;font-size:12px}
-#introOk{width:100%;padding:13px;font:750 14.5px system-ui;letter-spacing:.03em;border-radius:12px;background:linear-gradient(135deg,#e6422c,#f07a24);border:1px solid #ffd08a88;color:#fff;box-shadow:0 6px 24px #e6422c55}
-#introOk:hover{filter:brightness(1.08)}
-#menu{position:fixed;inset:0;z-index:12;display:none;align-items:center;padding:3vh 3.5vw;background:linear-gradient(90deg,rgba(8,13,18,.88) 0%,rgba(8,13,18,.68) 42%,rgba(8,13,18,.08) 76%,transparent 100%);pointer-events:auto}
-body.inmenu #menu{display:flex}
-.mcard{width:min(450px,94vw);max-height:92vh;overflow:auto;padding:18px 20px;border-radius:18px;background:rgba(13,20,25,.86);border:1px solid rgba(255,212,102,.28);backdrop-filter:blur(18px);box-shadow:0 20px 60px rgba(0,0,0,.55);display:flex;flex-direction:column;gap:10px}
-.mhead{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
-.mcard h2{margin:2px 0 0;font-size:22px;font-weight:650;letter-spacing:-.04em}.mcard .sub{font:700 10px ui-monospace,monospace;letter-spacing:.18em;color:#ffd466;text-transform:uppercase}
-.wallet{padding:6px 11px;border-radius:10px;background:#261c09e0;border:1px solid #ffd46688;color:#ffe28a;font:750 12px ui-monospace,monospace;white-space:nowrap}
-#mshopmsg{display:none;padding:6px 10px;border-radius:8px;background:#3a1612e0;border:1px solid #ff786666;color:#ffd8d2;font:600 11px system-ui;text-align:center}
-#mshopmsg.ok{background:#103220e0;border-color:#4cd97b88;color:#b8ffd0}
-.msec{display:flex;flex-direction:column;gap:5px}.msec label{font:700 9.5px ui-monospace,monospace;letter-spacing:.14em;color:#b8c4c8;text-transform:uppercase}
-.mgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.mgrid2{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
-.mchip{padding:7px 7px;border-radius:10px;border:1px solid #ffffff24;background:#1a252bd9;color:#eef3f5;font:600 11px system-ui;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:5px;transition:all .15s;flex-wrap:wrap}
-.mchip:hover{background:#2a3942}.mchip.on{background:#fff6df!important;color:#1b2422!important;border-color:#ffd466!important}
-.mchip.locked{opacity:.78;border-style:dashed;border-color:#ffd46655}.mchip .pr{font:700 9.5px ui-monospace,monospace;color:#ffd466;background:#00000044;padding:1px 5px;border-radius:4px}
-.sw{width:12px;height:12px;border-radius:50%;border:1.5px solid #fff8;flex:none}
-.srow{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
-.sdot{width:28px;height:28px;border-radius:50%;border:2px solid #ffffff40;cursor:pointer;transition:transform .15s;position:relative;display:flex;align-items:center;justify-content:center;font-size:10px;padding:0}.sdot:hover{transform:scale(1.12)}.sdot.on{border-color:#ffd466;box-shadow:0 0 12px #ffd466aa;transform:scale(1.15)}.sdot.locked{opacity:.72;border-style:dashed}
-.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:6px 12px;background:#0b121699;padding:8px 10px;border-radius:10px;border:1px solid #ffffff16}
-.stat{display:flex;flex-direction:column;gap:3px}.stat span{font:600 9.5px ui-monospace,monospace;color:#a8b8be;display:flex;justify-content:space-between}.stat i{display:block;height:5px;border-radius:3px;background:#ffffff1a;overflow:hidden}.stat i b{display:block;height:100%;background:linear-gradient(90deg,#ff8838,#ffd466);transition:width .2s}
-.macts{display:flex;flex-direction:column;gap:7px;margin-top:2px}
-.mgo{background:linear-gradient(135deg,#e6422c,#f07a24)!important;border-color:#ffd08a88!important;color:#fff!important;font:750 14px system-ui!important;padding:12px!important;letter-spacing:.04em;box-shadow:0 6px 24px #e6422c55}
-.mgo:hover{filter:brightness(1.08)}
-.mhint{position:fixed;right:3.5vw;bottom:4vh;padding:8px 14px;border-radius:10px;background:#0e161bc8;border:1px solid #ffffff22;font:600 11.5px ui-monospace,monospace;color:#d6e4e8;pointer-events:none}
-#physpanel{display:none;position:fixed;right:3vw;top:12.5vh;width:min(290px,90vw);padding:13px 15px;border-radius:14px;background:#101b21ee;border:1.5px solid #48e5ff66;backdrop-filter:blur(16px);z-index:7;flex-direction:column;gap:10px;pointer-events:auto;box-shadow:0 12px 36px #000a}
-#physpanel.open{display:flex}
-#physpanel h3{margin:0;font:700 12px ui-monospace,monospace;letter-spacing:.12em;color:#7deeff;display:flex;justify-content:space-between;align-items:center}
-.prow{display:flex;flex-direction:column;gap:4px}.prow span{font:600 11px system-ui;display:flex;justify-content:space-between;color:#d8e6ea}
-.prow input[type=range]{width:100%;accent-color:#48e5ff;cursor:pointer}
-.ppres{display:grid;grid-template-columns:repeat(2,1fr);gap:5px}.ppres button{padding:6px 7px;font-size:11px;border-radius:8px}
-#ptorn{background:#2d1a26e6;border-color:#ff558866}#ptorn.on{background:#ff3868!important;color:#fff!important}
-.amo{font:700 9px ui-monospace,monospace;font-style:normal;opacity:.82;background:#00000038;padding:1px 4px;border-radius:4px;color:#ffd98a}
-#wbar .on .amo{background:#00000024;color:#222e2c}
-#wbar button.empty{opacity:.42}#wbar button.empty .amo{color:#ff5848}
-#fhud{position:absolute;top:4vh;left:50%;transform:translateX(-50%);cursor:default;pointer-events:none;padding:6px 9px;gap:7px;align-items:center;border-color:#ffb86644;background:#161412e0;transition:opacity .22s}
-#att{width:38px;height:38px;border-radius:50%;border:1px solid #ffd46666;flex:none;cursor:default}
-.met{display:flex;flex-direction:column;gap:2px;min-width:36px}.met span{font-size:8px;letter-spacing:.1em;opacity:.7;text-transform:uppercase;color:#d6cec2}.met b{font:650 12.5px ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:-.02em}
-.met.arm b{color:#7ee6a3}.met.score b{color:#ffd466}.met.wave b{color:#7de6ff}
-.tbar{width:48px;height:5px;border-radius:3px;background:#ffffff24;overflow:hidden;margin-top:2px}.tbar i{display:block;height:100%;background:#ee4f3f;width:66%;transition:width .06s linear}
-.met.arm .tbar i{background:#4cd97b;width:100%}.met.trb .tbar i{background:#4ce4ff;width:100%}
-#combo{display:none;background:#ff8824;color:#140e0a;font:800 10px ui-monospace,monospace;padding:1px 5px;border-radius:4px;margin-left:4px;vertical-align:1px}
-#falert{position:absolute;top:calc(4vh + 66px);left:50%;transform:translateX(-50%);pointer-events:none;padding:7px 14px;font-size:12px;letter-spacing:.05em;background:#161412e6;border-color:#ffd46644;text-transform:uppercase;font-weight:650;white-space:nowrap}
-#falert.warn{background:#b92b1ee8;border-color:#ffd4cf66;box-shadow:0 4px 20px #b92b1e66}
-#zhud{display:none;position:absolute;top:calc(4vh + 106px);left:50%;transform:translateX(-50%);pointer-events:none;padding:6px 12px;border-radius:10px;border:1px solid #ffffff30;background:#141618de;backdrop-filter:blur(12px);align-items:center;gap:10px;font:600 11.5px system-ui;letter-spacing:.04em}
+@keyframes blink{from{opacity:.75}to{opacity:1}}
+
+.amo{font:600 9px var(--mono);font-style:normal;opacity:.82;color:var(--brass)}
+#wbar .on .amo{color:#141719;opacity:.75}
+#wbar button.empty{opacity:.4}#wbar button.empty .amo{color:var(--crimson-hi)}
+#fhud{position:absolute;top:3vh;left:50%;transform:translateX(-50%);cursor:default;pointer-events:none;padding:6px 10px;gap:10px;align-items:center;border-color:var(--line);background:var(--bg);transition:opacity .2s}
+#att{width:34px;height:34px;border-radius:50%;border:1px solid var(--line-hi);flex:none;cursor:default}
+.met{display:flex;flex-direction:column;gap:2px;min-width:34px}.met span{font:600 8px var(--mono);letter-spacing:.1em;color:var(--muted);text-transform:uppercase}.met b{font:600 12px var(--mono);letter-spacing:-.02em}
+.met.arm b{color:#9adbb1}.met.score b{color:var(--brass)}.met.wave b{color:var(--ink)}
+.tbar{width:44px;height:3px;border-radius:2px;background:rgba(255,255,255,.16);overflow:hidden;margin-top:2px}.tbar i{display:block;height:100%;background:var(--ink);width:66%;transition:width .06s linear}
+.met.arm .tbar i{background:var(--sage);width:100%}.met.trb .tbar i{background:var(--brass);width:100%}
+#combo{display:none;background:var(--brass);color:#141719;font:700 9.5px var(--mono);padding:1px 4px;border-radius:3px;margin-left:4px;vertical-align:1px}
+#falert{position:absolute;top:calc(3vh + 60px);left:50%;transform:translateX(-50%);pointer-events:none;padding:6px 12px;font:500 12px var(--sans);background:var(--bg);border-color:var(--line-hi);border-left:2px solid var(--brass);white-space:nowrap}
+#falert.warn{background:rgba(148,30,22,.92);border-color:rgba(255,205,200,.38);border-left-color:#ffd0cc}
+#zhud{display:none;position:absolute;top:calc(3vh + 100px);left:50%;transform:translateX(-50%);pointer-events:none;padding:6px 12px;border-radius:6px;border:1px solid var(--line-hi);background:var(--bg);backdrop-filter:blur(12px);align-items:center;gap:10px;font:500 11.5px var(--sans)}
 body.flying #zhud.show{display:flex}
-#zhud .zbar{width:96px;height:6px;border-radius:3px;background:#ffffff24;overflow:hidden}#zhud .zbar i{display:block;height:100%;background:#ff6b3d;transition:width .12s linear}
-#zhud .ztag{font-size:10px;padding:2px 6px;border-radius:5px;background:#ffffff1a}
-#wbar{position:absolute;bottom:11.8vh;left:50%;transform:translateX(-50%);padding:3px 4px;gap:2px;border-color:#ffb86644;background:#161412e0;flex-wrap:nowrap;justify-content:center;max-width:98vw}
-#wbar button{padding:5.5px 6px;font-size:10.5px;display:flex;align-items:center;gap:3px;white-space:nowrap}
-#wbar kbd{font:700 10px ui-monospace,monospace;background:#ffffff1f;border-radius:4px;padding:1px 4px;opacity:.85}
-#wbar .on kbd{background:#0000001e;color:#222e2c}
-#radar{position:absolute;right:3vw;bottom:13vh;width:112px;height:112px;border-radius:50%;border:1.5px solid #5cd78766;box-shadow:0 6px 24px #0008;pointer-events:none;transition:opacity .22s}
+#zhud .zbar{width:92px;height:4px;border-radius:2px;background:rgba(255,255,255,.18);overflow:hidden}#zhud .zbar i{display:block;height:100%;background:var(--crimson-hi);transition:width .12s linear}
+#zhud .ztag{font:600 9.5px var(--mono);padding:1px 5px;border-radius:3px;background:rgba(255,255,255,.12);text-transform:uppercase}
+#wbar{position:absolute;bottom:10.5vh;left:50%;transform:translateX(-50%);padding:3px;gap:2px;flex-wrap:nowrap;justify-content:center;max-width:96vw}
+#wbar button{padding:5px 6px;font-size:10.5px;display:flex;align-items:center;gap:3px;white-space:nowrap}
+#radar{position:absolute;right:2.6vw;bottom:12vh;width:108px;height:108px;border-radius:50%;border:1px solid var(--line-hi);box-shadow:0 6px 20px rgba(0,0,0,.45);pointer-events:none;transition:opacity .2s}
 body.flying #walk,body.flying #views,body.flying #orbit{display:none}
 body.flying #fhud,body.flying #fbar,body.flying #wbar,body.flying #fpause{display:flex}
 body.flying #radar{display:block}
 body.flying #falert.show{display:block}
-@media(max-width:980px){footer{flex-direction:column;gap:5px}button,nav button{font-size:11px;padding:8px 9px}#tip{display:none}small{font-size:9px}header{top:2vh}#fhud{top:10vh;padding:6px 10px;gap:7px;flex-wrap:wrap;justify-content:center}#falert{top:calc(10vh + 62px);font-size:11px}#wbar{bottom:15.5vh}#radar{width:84px;height:84px;bottom:auto;top:19vh;right:3vw}#mobile.active{display:flex;position:absolute;bottom:25vh;left:4vw;right:4vw;justify-content:space-between}#mobile button,#fmobile button{padding:13px 15px;touch-action:none}body.flying #fmobile{display:flex;position:absolute;bottom:22vh;left:3vw;right:3vw;justify-content:space-between;align-items:flex-end}.fpad{display:grid;grid-template-columns:repeat(3,44px);gap:4px}.fthr{display:flex;flex-direction:column;gap:6px}.firebtn{background:#cc3526e6!important;border-color:#ffaa9966!important}nav{gap:1px}nav button{padding:8px 6px}}
-@media(max-width:550px){#full{display:none}nav button{font-size:10px}h1{max-width:175px}header{gap:1px}}
+@media(max-width:980px){footer{flex-direction:column;gap:5px}button,nav button{font-size:11px;padding:7px 8px}#tip{display:none}small{font-size:9px}header{top:2vh}#fhud{top:9vh;padding:5px 8px;gap:6px;flex-wrap:wrap;justify-content:center}#falert{top:calc(9vh + 58px);font-size:11px}#wbar{bottom:14.5vh}#radar{width:80px;height:80px;bottom:auto;top:18vh;right:2.6vw}#mobile.active{display:flex;position:absolute;bottom:24vh;left:3vw;right:3vw;justify-content:space-between}#mobile button,#fmobile button{padding:12px 14px;touch-action:none}body.flying #fmobile{display:flex;position:absolute;bottom:21vh;left:3vw;right:3vw;justify-content:space-between;align-items:flex-end}.fpad{display:grid;grid-template-columns:repeat(3,42px);gap:4px}.fthr{display:flex;flex-direction:column;gap:5px}.firebtn{background:var(--crimson)!important;border-color:var(--crimson)!important}nav button{padding:6px 5px}}
+@media(max-width:550px){#full{display:none}nav button{font-size:10px}h1{max-width:170px}header{gap:2px}}
 </style>
 <div id="bflash"></div>
 <div id="stormfx"></div>
@@ -153,66 +270,129 @@ body.flying #falert.show{display:block}
 <div id="optfx"></div>
 <div id="shockfx"></div>
 <div id="cineTop"></div>
-<div id="cineBot"><div id="cinecap"><span id="cinetxt">YAVAŞ ÇEKİM · İNFİLAK</span><small>[Boşluk] Geç</small></div></div>
+<div id="cineBot"><div id="cinecap"><span id="cinetxt">Yavaş çekim</span><small>[Boşluk] Geç</small></div></div>
+
 <div id="intro">
  <div class="icard">
-  <span class="ibadge">🤖 AI-MADE · BİLGİLENDİRME · EĞLENCE AMAÇLI 3D OYUN</span>
-  <h2>Fizik Bölümü · 3D Uçuş &amp; Gezinti Oyunu</h2>
+  <span class="ieye">ODTÜ · ANKARA / AI-MADE PROJE</span>
+  <h2>Fizik Bölümü</h2>
+  <p class="ilead">Tek dosyalık 3D kampüs gezintisi, iç mekan keşfi ve uçuş simülasyonu.</p>
   <div class="ibox">
-   <strong>⚠ ÖNEMLİ AÇIKLAMA &amp; SORUMLULUK REDDİ</strong>
+   <strong>Bilgilendirme ve sorumluluk reddi</strong>
    <ul class="ilist">
     <li>Bu oyun <b>yapay zekâ (AI-Made) ile hazırlanmış, tamamen kurgusal ve yalnızca eğlence amaçlı</b> bir 3D simülasyon/aksiyon oyunudur.</li>
     <li><b>Gerçek kişi, topluluk veya kurumlarla hiçbir resmi ilgisi, bağlantısı ya da temsiliyeti yoktur.</b></li>
-    <li>Herhangi bir kişiye, yapıya veya kuruma <b>zarar verme amacı kesinlikle taşımaz</b>; oyun içindeki tüm efektler ve mekanikler yalnızca sanal oyun eğlencesi içindir.</li>
+    <li>Herhangi bir kişiye, yapıya veya kuruma <b>zarar verme amacı kesinlikle taşımaz</b>; tüm görevler ve efektler yalnızca sanal oyun eğlencesi içindir.</li>
    </ul>
   </div>
-  <div class="iinfo">
-   <div><b>✈ Hava Muharebesi</b>Puan topla, Hangar'da uçak &amp; boya aç</div>
-   <div><b>⚛ Fizik &amp; Hortum</b>Yerçekimi, zaman akışı ve 3D hortum</div>
-   <div><b>🚶 Gezinti &amp; Amfi</b>Yürüyüş, Fizik Amfisi ve 4×4 sürüş</div>
-  </div>
-  <button id="introOk">Anladım · Hangara Geç →</button>
+  <button id="introOk">Anladım, Hangara geç →</button>
  </div>
 </div>
+
 <div id="menu">
  <div class="mcard">
-  <div class="mhead"><div><div class="sub">ODTÜ / ANKARA · 3D HANGAR</div><h2>Fizik Bölümü · Hava Muharebesi</h2></div><div class="wallet" id="mwallet">💰 0 PUAN</div></div>
-  <div id="mshopmsg"></div>
-  <div class="msec"><label>1 · Hava Aracı Seç (Puanla Aç)</label><div class="mgrid" id="mcrafts"><button class="mchip on" data-mc="0">✈ Avcı</button><button class="mchip locked" data-mc="1">💣 Bombardıman <span class="pr">🔒 1500</span></button><button class="mchip locked" data-mc="2">🚁 Helikopter <span class="pr">🔒 2500</span></button></div></div>
-  <div class="stats">
-   <div class="stat"><span>HIZ <em id="stSpd">88</em></span><i><b id="sbSpd" style="width:88%"></b></i></div>
-   <div class="stat"><span>ZIRH <em id="stArm">62</em></span><i><b id="sbArm" style="width:62%"></b></i></div>
-   <div class="stat"><span>ÇEVİKLİK <em id="stAgi">92</em></span><i><b id="sbAgi" style="width:92%"></b></i></div>
-   <div class="stat"><span>ATEŞ GÜCÜ <em id="stPwr">75</em></span><i><b id="sbPwr" style="width:75%"></b></i></div>
+  <div class="mhead">
+   <div><div class="sub">ODTÜ / ANKARA · HANGAR</div><h2>Fizik Bölümü</h2></div>
+   <div class="wallet" id="mwallet">0 PUAN</div>
   </div>
-  <div class="msec"><label>2 · Boyama &amp; Kaplama</label><div class="mgrid2" id="mlivs"></div></div>
-  <div class="msec"><label>3 · Akrobasi Duman Rengi</label><div class="srow" id="msmks"></div></div>
-  <div class="msec"><label>4 · Modifiye &amp; Parçalar (Puanla Satın Al)</label><div class="mgrid2" id="mmods"><button class="mchip locked" data-mm="engine">⚡ Süper Turbo <span class="pr">🔒 700</span></button><button class="mchip locked" data-mm="armor">🛡 Titanyum Zırh <span class="pr">🔒 900</span></button><button class="mchip locked" data-mm="weapons">🔫 Çift Namlu <span class="pr">🔒 1100</span></button><button class="mchip locked" data-mm="wings">🪽 Akrobasi Kanat <span class="pr">🔒 800</span></button></div></div>
-  <div class="macts">
-   <button class="mgo" id="mStartFly">✈ &nbsp; UÇUŞA BAŞLA</button>
-   <button class="mchip" id="mStartExp">🚶 Kampüs Gezisi &amp; Fizik Amfisi</button>
+  <div class="mtabs">
+   <button class="on" data-mtab="missions">Görevler</button>
+   <button data-mtab="craft">Uçak &amp; Modifiye</button>
+  </div>
+  <div id="mshopmsg"></div>
+  <div class="mbody">
+   <div class="mpane on" id="pane-missions">
+    <div class="mlist" id="mlist"></div>
+   </div>
+   <div class="mpane" id="pane-craft">
+    <div class="msec"><label>Hava aracı</label><div class="mgrid" id="mcrafts"><button class="mchip on" data-mc="0">Avcı</button><button class="mchip locked" data-mc="1">Bombardıman <span class="pr">1500</span></button><button class="mchip locked" data-mc="2">Helikopter <span class="pr">2500</span></button></div></div>
+    <div class="stats">
+     <div class="stat"><span>Hız <em id="stSpd">88</em></span><i><b id="sbSpd" style="width:88%"></b></i></div>
+     <div class="stat"><span>Zırh <em id="stArm">62</em></span><i><b id="sbArm" style="width:62%"></b></i></div>
+     <div class="stat"><span>Çeviklik <em id="stAgi">92</em></span><i><b id="sbAgi" style="width:92%"></b></i></div>
+     <div class="stat"><span>Ateş gücü <em id="stPwr">75</em></span><i><b id="sbPwr" style="width:75%"></b></i></div>
+    </div>
+    <div class="msec"><label>Boyama ve kaplama</label><div class="mgrid2" id="mlivs"></div></div>
+    <div class="msec"><label>Akrobasi dumanı</label><div class="srow" id="msmks"></div></div>
+    <div class="msec"><label>Modifiyeler</label><div class="mgrid2" id="mmods"><button class="mchip locked" data-mm="engine">Süper Turbo <span class="pr">700</span></button><button class="mchip locked" data-mm="armor">Titanyum Zırh <span class="pr">900</span></button><button class="mchip locked" data-mm="weapons">Çift Namlu <span class="pr">1100</span></button><button class="mchip locked" data-mm="wings">Akrobasi Kanat <span class="pr">800</span></button></div></div>
+   </div>
+  </div>
+  <div class="mfoot">
+   <div class="mselbar"><span>Seçili görev: <b id="mselname">Serbest Devriye</b></span><span id="mselrew"></span></div>
+   <div class="macts">
+    <button class="mgo" id="mStartFly">Görevi başlat</button>
+    <button id="mStartExp">Kampüsü gez</button>
+   </div>
   </div>
  </div>
- <div class="mhint">CANLI 3D HANGAR · SAVAŞARAK PUAN TOPLA VE YÜKSELT</div>
+ <div class="mhint">Canlı hangar · Puanla görev, uçak ve modifiye aç</div>
 </div>
-<div id="ui"><div id="reticle"></div><div id="lockbox"><span id="locktxt">KİLİT</span></div><div id="lock2" class="mlock"></div><div id="lock3" class="mlock"></div><div id="lock4" class="mlock"></div><div id="enemymark"><span>AVCI</span></div><div id="samwarn">⚠ SAM FÜZESİ GELİYOR · [V] FİŞEK AT!</div><div id="bosshud"><span id="bossname">☠ TAARRUZ HELİKOPTERİ</span><div class="bbar"><i id="bossbar"></i></div><b id="bosshp">%100</b></div><div id="ringhud"><span id="ringtxt">🏁 PARKUR 0/8 · 0.0s</span></div><div id="missionhud"><small>🎯 AKTİF GÖREV</small><span id="mistxt">2 düşman hedefi imha et (0/2)</span><div id="upgs"></div></div><div id="carhud">🚙 ODTÜ 4×4 · <b id="carspd">0 km/h</b> · [Boşluk] Drift · [E] İn</div><div id="labbar"><button id="labSlide"><kbd>F</kbd> 📋 Tahta Slaytı</button><button id="labMirror"><kbd>G</kbd> 🔬 Aynayı Döndür (+400P)</button><button id="labVDG"><kbd>V</kbd> ⚡ Van de Graaff</button></div><div id="floorbar"><small>ASANSÖR / KAT</small><button data-fl="4"><b>4</b> Astrofizik</button><button data-fl="3"><b>3</b> C. Erginsoy</button><button data-fl="2"><b>2</b> Optik Lab</button><button data-fl="1"><b>1</b> E. İnönü</button><button data-fl="A"><b>A</b> Atriyum</button><button data-fl="G"><b>G</b> Giriş</button><button data-fl="K"><b>K</b> Bizim Kantin</button><button data-fl="Z"><b>Z</b> Lab Z1</button><button data-fl="P"><b>P</b> P1 Amfi</button></div><div id="freezehud">📷 DONDURULDU · Sürükle/WASD/Tekerlek ile gez · [O] Devam · [H] Arayüz</div><header><div><small>ODTÜ &nbsp; / &nbsp; ANKARA</small><h1>Fizik Bölümü</h1></div><div class="row"><button id="hangarbtn" title="Hangar & Mağaza">🎨 Hangar</button><button id="physbtn" title="Yerçekimi, Zaman & Hortum">⚛ Fizik &amp; Hortum</button><button id="qualbtn" title="Bitki & Çim Detayı">🌿 Ultra</button><button id="rain" title="Yağmur">🌧</button><button id="snow" title="ODTÜ Kışı">❄</button><button id="light">◐</button><button id="help">?</button><button id="full">⛶</button></div></header>
-<div id="physpanel">
- <h3><span>⚛ FİZİK LAB KONTROLÜ</span><button id="pclose" style="padding:2px 7px;font-size:11px;border-radius:6px">✕</button></h3>
- <div class="prow"><span>Yerçekimi <b id="gval">1.00g</b></span><input id="gslider" type="range" min="-0.3" max="2.5" step="0.05" value="1"></div>
- <div class="prow"><span>Zaman Akışı <b id="tval">1.00×</b></span><input id="tslider" type="range" min="0.15" max="2.0" step="0.05" value="1"></div>
- <div class="ppres"><button data-pp="earth">🌍 Dünya (1g)</button><button data-pp="moon">🌙 Ay (0.16g)</button><button data-pp="inv">🙃 Ters (-0.3g)</button><button data-pp="matrix">⏱ Matrix (0.2×)</button></div>
- <button id="ptorn">🌪 Kampüs Hortumu (Tornado)</button>
+
+<div id="ui">
+ <div id="reticle"></div>
+ <div id="lockbox"><span id="locktxt">KİLİT</span></div>
+ <div id="lock2" class="mlock"></div><div id="lock3" class="mlock"></div><div id="lock4" class="mlock"></div>
+ <div id="enemymark"><span>AVCI</span></div>
+ <div id="objmark"><i></i><span id="objtxt"></span></div>
+ <div id="samwarn">SAM füzesi yaklaşıyor · [V] fişek at</div>
+ <div id="bosshud"><span id="bossname">TAARRUZ HELİKOPTERİ</span><div class="bbar"><i id="bossbar"></i></div><b id="bosshp">%100</b></div>
+ <div id="ringhud"><span id="ringtxt">Parkur 0/8 · 0.0s</span></div>
+ <div id="missionhud">
+  <small id="mistitle">Aktif görev</small>
+  <span id="mistxt">2 düşman hedefi imha et (0/2)</span>
+  <div id="mbarwrap"><div class="mbar-h"><span id="mbarlbl">Durum</span><em id="mbarpct">%100</em></div><div class="mbar-t"><b id="mbar" style="width:100%"></b></div></div>
+  <div id="upgs"></div>
+ </div>
+ <div id="missionres">
+  <small id="mrkicker">Görev sonucu</small>
+  <h3 id="mrtitle">Görev tamamlandı</h3>
+  <p id="mrdesc"></p>
+  <div class="mres-acts">
+   <button id="mrRetry">Tekrar oyna</button>
+   <button id="mrHangar">Hangara dön</button>
+  </div>
+ </div>
+ <div id="carhud">ODTÜ 4×4 · <b id="carspd">0 km/h</b> · [Boşluk] Drift · [E] İn</div>
+ <div id="labbar"><button id="labSlide"><kbd>F</kbd> Tahta slaytı</button><button id="labMirror"><kbd>G</kbd> Aynayı döndür (+400)</button><button id="labVDG"><kbd>V</kbd> Van de Graaff</button></div>
+ <div id="floorbar"><small>KAT SEÇİMİ</small><button data-fl="4"><b>4</b> Astrofizik</button><button data-fl="3"><b>3</b> C. Erginsoy</button><button data-fl="2"><b>2</b> Optik Lab</button><button data-fl="1"><b>1</b> E. İnönü</button><button data-fl="A"><b>A</b> Atriyum</button><button data-fl="G"><b>G</b> Giriş</button><button data-fl="K"><b>K</b> Bizim Kantin</button><button data-fl="Z"><b>Z</b> Lab Z1</button><button data-fl="P"><b>P</b> P1 Amfi</button></div>
+ <div id="freezehud">Donduruldu · Sürükle/WASD ile gez · [O] Devam · [H] Arayüz</div>
+ <header>
+  <div><small>ODTÜ &nbsp; / &nbsp; ANKARA</small><h1>Fizik Bölümü</h1></div>
+  <div class="row">
+   <button id="hangarbtn" title="Hangar ve Görevler">Hangar</button>
+   <button id="physbtn" title="Yerçekimi, Zaman ve Hortum">Fizik<span class="plong"> &amp; Hortum</span></button>
+   <button id="qualbtn" title="Bitki ve Çim Detayı">Ultra</button>
+   <button id="rain" class="icbtn" title="Yağmur [N]" aria-label="Yağmur"><svg class="ico" viewBox="0 0 16 16"><path d="M8 2.2C6 5.2 4 7.4 4 9.7a4 4 0 0 0 8 0C12 7.4 10 5.2 8 2.2z"/></svg></button>
+   <button id="snow" class="icbtn" title="ODTÜ Kışı [I]" aria-label="Kar"><svg class="ico" viewBox="0 0 16 16"><path d="M8 1.8v12.4M2.6 4.9l10.8 6.2M13.4 4.9L2.6 11.1M6.3 3.1L8 4.8l1.7-1.7M6.3 12.9L8 11.2l1.7 1.7"/></svg></button>
+   <button id="light" class="icbtn" title="Gündüz / Akşam" aria-label="Gündüz / Akşam"><svg class="ico" viewBox="0 0 16 16"><path d="M12.6 10.2A5.2 5.2 0 1 1 5.8 3.4a4.2 4.2 0 0 0 6.8 6.8z"/></svg></button>
+   <button id="help" class="icbtn" title="Yardım">?</button>
+   <button id="full" class="icbtn" title="Tam Ekran"><svg class="ico" viewBox="0 0 16 16"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/></svg></button>
+  </div>
+ </header>
+ <div id="physpanel">
+  <h3><span>Fizik kontrolü</span><button id="pclose" aria-label="Kapat">×</button></h3>
+  <div class="prow"><span>Yerçekimi <b id="gval">1.00g</b></span><input id="gslider" type="range" min="-0.3" max="2.5" step="0.05" value="1"></div>
+  <div class="prow"><span>Zaman akışı <b id="tval">1.00×</b></span><input id="tslider" type="range" min="0.15" max="2.0" step="0.05" value="1"></div>
+  <div class="ppres"><button data-pp="earth">Dünya (1g)</button><button data-pp="moon">Ay (0.16g)</button><button data-pp="inv">Ters (−0.3g)</button><button data-pp="matrix">Yavaş (0.2×)</button></div>
+  <button id="ptorn">Kampüs hortumu</button>
+ </div>
+ <div id="fhud"><canvas id="att" width="84" height="84"></canvas><div class="met"><span>Hız</span><b id="hspd">67 km/h</b></div><div class="met"><span>İrtifa</span><b id="halt">28 m</b></div><div class="met"><span>Gaz</span><b id="hthr">66%</b><div class="tbar"><i id="htbar"></i></div></div><div class="met trb"><span>Turbo</span><b id="htrb">100%</b><div class="tbar"><i id="htrbar"></i></div></div><div class="met arm"><span>Zırh</span><b id="harm">%100</b><div class="tbar"><i id="habar"></i></div></div><div class="met wave"><span>Dalga</span><b id="hwav">1</b></div><div class="met score"><span>Hedef</span><b id="htgt">0/5</b></div><div class="met score"><span>Skor</span><div><b id="hscr">0</b><i id="combo">×2</i></div></div></div>
+ <div id="falert"></div>
+ <div id="zhud"><span id="zname">FİZİK GÜNEY KANADI</span><div class="zbar"><i id="zbar"></i></div><b id="zhp">%100</b><span id="ztag" class="ztag"></span></div>
+ <canvas id="radar" width="224" height="224"></canvas>
+ <aside hidden id="guide"><strong>Bilgilendirme ve kullanım</strong><br><em>Not: Bu oyun yapay zekâ (AI-Made) ile geliştirilmiş olup tamamen kurgusal ve eğlence amaçlıdır; gerçek kişi ve kurumlarla hiçbir ilgisi yoktur ve zarar verme amacı taşımaz.</em><br><br>Sürükleyerek bakış açını değiştir, tekerlekle yaklaş, bir noktaya çift tıklayarak kamerayı odakla.<br><br><b>W A S D / Oklar</b> · Hareket<br><b>Q / E</b> · Alçal / yüksel<br><b>Shift</b> · Hızlan &nbsp; <b>H</b> · Arayüzü gizle<br><b>1 – 8</b> · Genel, Giriş, Avlu, P1 Amfi, E. İnönü, Alle, Kütüphane ve Kampüs seç<br><b>U</b> · Hangar ve görevler<br><br>Giriş ve pencere oranları için <a href="https://phys.metu.edu.tr/" target="_blank">bölüm fotoğrafları</a> ile <a href="https://open.metu.edu.tr/file/ab4be536-e659-47a8-8b59-f1641dbc2a23?pfdrid_c=true" target="_blank">ODTÜ arşivi</a> kullanıldı. Görünmeyen yüzler, yükseklikler ve bitki örtüsü yaklaşık modellendi.</aside>
+ <div id="mobile"><button data-k="KeyW">▲</button><button data-k="KeyS">▼</button></div>
+ <div id="fmobile"><div class="fpad"><div></div><button data-f="down">▼</button><div></div><button data-f="left">◀</button><button data-f="up">▲</button><button data-f="right">▶</button></div><div class="fthr"><button class="firebtn" data-f="fire">ATEŞ</button><button data-f="t+">Gaz +</button><button data-f="t-">Gaz −</button></div></div>
+ <div id="tip"></div>
+ <nav id="gbar"><button data-g="0" class="on"><kbd>1</kbd> Gezi</button><button data-g="1"><kbd>2</kbd> Stinger</button><button data-g="2"><kbd>3</kbd> Lazer</button><button id="gdrive"><kbd>E</kbd> Cipe bin</button></nav>
+ <nav id="wbar"><button data-w="0" class="on"><kbd>1</kbd> Top <em class="amo">240</em></button><button data-w="1"><kbd>2</kbd> Füze <em class="amo">12</em></button><button data-w="2"><kbd>3</kbd> Sismik <em class="amo">6</em></button><button data-w="3"><kbd>4</kbd> Misket <em class="amo">5</em></button><button data-w="4"><kbd>5</kbd> EMP <em class="amo">4</em></button><button data-w="5"><kbd>6</kbd> Kriyo <em class="amo">5</em></button><button data-w="6"><kbd>7</kbd> Varil <em class="amo">6</em></button><button data-w="7"><kbd>8</kbd> Topçu <em class="amo">3</em></button><button data-w="8"><kbd>9</kbd> K.Delik <em class="amo">2</em></button><button data-w="9"><kbd>0</kbd> İyon <em class="amo">2</em></button><button id="fflare"><kbd>V</kbd> Fişek <em class="amo" id="flamo">8</em></button><button id="feject"><kbd>J</kbd> Atla</button></nav>
+ <footer>
+  <div class="row"><button id="walk">Yürüyüş</button><button id="fly">Uçuşa geç</button></div>
+  <nav id="views"><button>Genel</button><button>Ana giriş</button><button>Avlu</button><button>P1 Amfi</button><button>E. İnönü</button><button>Alle</button><button>Kütüphane</button><button>660m Kampüs</button></nav>
+  <nav id="fbar"><button id="fcraft">Avcı</button><button id="fcam">Takip</button><button id="fwing">Filo</button><button id="fopt">Optik</button><button id="fpack">Parkur</button><button id="ffreeze" title="Fotoğraf modu">Foto</button><button id="fcine" class="on">Sinema</button><button id="faa" class="on">AA</button><button id="fsmoke">Duman</button><button id="fsound">Ses</button><button id="freset" title="Yeniden başlat">↺</button><button id="fground">Pist</button><button id="frepair">Onar</button></nav>
+  <button id="orbit">Otomatik tur</button>
+  <button id="fpause">Duraklat</button>
+ </footer>
+ <div id="notes">Mimari yorum &nbsp; · &nbsp; <a href="https://www.openstreetmap.org/copyright" target="_blank">© OpenStreetMap katkıcıları</a></div>
 </div>
-<div id="fhud"><canvas id="att" width="84" height="84"></canvas><div class="met"><span>Hız</span><b id="hspd">67 km/h</b></div><div class="met"><span>İrtifa</span><b id="halt">28 m</b></div><div class="met"><span>Gaz</span><b id="hthr">66%</b><div class="tbar"><i id="htbar"></i></div></div><div class="met trb"><span>Turbo</span><b id="htrb">100%</b><div class="tbar"><i id="htrbar"></i></div></div><div class="met arm"><span>Zırh</span><b id="harm">%100</b><div class="tbar"><i id="habar"></i></div></div><div class="met wave"><span>Dalga</span><b id="hwav">1</b></div><div class="met score"><span>Hedef</span><b id="htgt">0/5</b></div><div class="met score"><span>Skor</span><div><b id="hscr">0</b><i id="combo">×2</i></div></div></div>
-<div id="falert"></div>
-<div id="zhud"><span id="zname">FİZİK GÜNEY KANADI</span><div class="zbar"><i id="zbar"></i></div><b id="zhp">%100</b><span id="ztag" class="ztag"></span></div>
-<canvas id="radar" width="224" height="224"></canvas>
-<aside hidden id="guide"><strong>Bilgilendirme &amp; Dış cephe gezisi</strong><br><em>Not: Bu oyun yapay zekâ (AI-Made) ile geliştirilmiş olup tamamen kurgusal ve eğlence amaçlıdır; gerçek kişi ve kurumlarla hiçbir ilgisi yoktur ve zarar verme amacı taşımaz.</em><br><br>Sürükleyerek bakışını değiştir. Tekerlekle yaklaş. Bir noktaya çift tıklayarak kamerayı oraya odakla.<br><br><b>W A S D / Oklar</b> · Hareket<br><b>Q / E</b> · Alçal / yüksel<br><b>Shift</b> · Hızlan &nbsp; <b>H</b> · Arayüz<br><b>1 – 7</b> · Manzara, Amfi, Kitaplık &amp; 500m Kampüs seç<br><br>Giriş ve pencere oranları için <a href="https://phys.metu.edu.tr/" target="_blank">bölüm fotoğrafları</a> ile <a href="https://open.metu.edu.tr/file/ab4be536-e659-47a8-8b59-f1641dbc2a23?pfdrid_c=true" target="_blank">ODTÜ arşivi</a> kullanıldı. Görünmeyen yüzler, yükseklikler ve bitki örtüsü yaklaşık modellendi. Çevre yapılar sadeleştirildi.</aside>
-<div id="mobile"><button data-k="KeyW">▲</button><button data-k="KeyS">▼</button></div>
-<div id="fmobile"><div class="fpad"><div></div><button data-f="down">▼</button><div></div><button data-f="left">◀</button><button data-f="up">▲</button><button data-f="right">▶</button></div><div class="fthr"><button class="firebtn" data-f="fire">ATEŞ</button><button data-f="t+">Gaz +</button><button data-f="t-">Gaz −</button></div></div>
-<div id="tip"></div>
-<nav id="gbar"><button data-g="0" class="on"><kbd>1</kbd> Gezi</button><button data-g="1"><kbd>2</kbd> Stinger</button><button data-g="2"><kbd>3</kbd> Lazer</button><button id="gdrive"><kbd>E</kbd> 🚙 Cipe Bin</button></nav>
-<nav id="wbar"><button data-w="0" class="on"><kbd>1</kbd> Top <em class="amo">240</em></button><button data-w="1"><kbd>2</kbd> Füze <em class="amo">12</em></button><button data-w="2"><kbd>3</kbd> Sismik <em class="amo">6</em></button><button data-w="3"><kbd>4</kbd> Misket <em class="amo">5</em></button><button data-w="4"><kbd>5</kbd> EMP <em class="amo">4</em></button><button data-w="5"><kbd>6</kbd> Kriyo <em class="amo">5</em></button><button data-w="6"><kbd>7</kbd> Varil <em class="amo">6</em></button><button data-w="7"><kbd>8</kbd> Topçu <em class="amo">3</em></button><button data-w="8"><kbd>9</kbd> K.Delik <em class="amo">2</em></button><button data-w="9"><kbd>0</kbd> İyon <em class="amo">2</em></button><button id="fflare"><kbd>V</kbd> Fişek <em class="amo" id="flamo">8</em></button><button id="feject"><kbd>J</kbd> Atla</button></nav>
-<footer><div class="row"><button id="walk">Yürüyüş</button><button id="fly">✈ &nbsp; Savaş uçağı</button></div><nav id="views"><button>Genel</button><button>Ana giriş</button><button>Avlu</button><button>P1 Amfi</button><button>E. İnönü</button><button>Alle</button><button>Kütüphane</button><button>660m Kampüs</button></nav><nav id="fbar"><button id="fcraft">Avcı</button><button id="fcam">Takip</button><button id="fwing">Filo</button><button id="fopt">Optik</button><button id="fpack">Parkur</button><button id="ffreeze">📷</button><button id="fcine" class="on">Sinema</button><button id="faa" class="on">AA</button><button id="fsmoke">Duman</button><button id="fsound">Ses</button><button id="freset">↺</button><button id="fground">Pist</button><button id="frepair">Onar</button></nav><button id="orbit">▷ &nbsp; Otomatik tur</button><button id="fpause">Ⅱ &nbsp; Duraklat</button></footer>
-<div id="notes">Mimari yorum &nbsp; · &nbsp; <a href="https://www.openstreetmap.org/copyright" target="_blank">© OpenStreetMap katkıcıları</a></div></div>
 <script>
