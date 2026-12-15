@@ -1293,5 +1293,66 @@ export function createFizikInterior({ T, scene, mats, colliders, playAudio, onTo
   return { insideBuilding, inLab, inOptics, activeFloor, hint }
  }
 
- return { update, nextSlide, rotateMirror, triggerVDG, getFloorY, FLOOR_VIEWS }
+ // Instance static furniture by material and room. Preserve dynamic transforms
+ // for instruments, clocks, slides, and interactive laboratory equipment.
+ const live=new Set([mirrorPivot,atomPivot,beam1,beam2,laserDot,...clocks.flatMap(c=>[c.sc,c.mn])])
+ const lights=[],buckets=new Map(),unitBox=new T.BoxGeometry()
+ grp.updateMatrixWorld(true)
+ function collect(o){
+  if(live.has(o))return
+  if(o.isPointLight){lights.push(o);return}
+  if(o.isMesh&&!o.isInstancedMesh&&!Array.isArray(o.material)&&!o.material.transparent&&o.geometry.type==='BoxGeometry'){
+   const p=o.matrixWorld.elements
+   const id=[o.material.id,o.castShadow,o.receiveShadow,Math.floor(p[13]/4),Math.floor(p[14]/24),Math.floor(p[12]/30)].join(':')
+   if(!buckets.has(id))buckets.set(id,[])
+   buckets.get(id).push(o)
+  }
+  for(const child of o.children)collect(child)
+ }
+ collect(grp)
+ for(const items of buckets.values()){
+  if(items.length<3)continue
+  const first=items[0],batch=new T.InstancedMesh(unitBox,first.material,items.length)
+  batch.castShadow=first.castShadow;batch.receiveShadow=first.receiveShadow
+  items.forEach((o,i)=>{
+   const {width,height,depth}=o.geometry.parameters
+   batch.setMatrixAt(i,o.matrixWorld.clone().scale(new V(width,height,depth)))
+   o.removeFromParent()
+  })
+  grp.add(batch)
+ }
+ for(const l of lights)l.removeFromParent()
+ // Fixed-size pool avoids recompiling shaders whenever the camera crosses a room.
+ const pool=Array.from({length:3},()=>{const l=new T.PointLight(0xffffff,0,1);scene.add(l);return l})
+ // Only submit small fittings in the rooms near the camera. Floors, walls
+ // and other large architectural pieces remain visible from outside.
+ const details=[]
+ grp.updateMatrixWorld(true)
+ grp.traverse(o=>{
+  if(!o.isMesh||live.has(o))return
+  const sphere=new T.Sphere();if(o.isInstancedMesh){
+   o.computeBoundingSphere();sphere.copy(o.boundingSphere)
+  }else{
+   if(!o.geometry.boundingSphere)o.geometry.computeBoundingSphere()
+   sphere.copy(o.geometry.boundingSphere)
+  }
+  sphere.applyMatrix4(o.matrixWorld)
+  if(sphere.radius<16)details.push([o,sphere.center,(sphere.radius+21)**2])
+ })
+ const lastEye=new V(1e4,1e4,1e4)
+ function prepare(eye){
+  if(lastEye.distanceToSquared(eye)<.25)return
+  lastEye.copy(eye)
+  const d=Math.hypot(Math.max(0,-59-eye.x,eye.x-1),Math.max(0,-33-eye.z,eye.z-43),Math.max(0,eye.y-22,-3-eye.y))
+  grp.visible=d<38
+  if(grp.visible)for(const [o,p,r2] of details)o.visible=p.distanceToSquared(eye)<r2
+  if(d<26)lights.sort((a,b)=>a.position.distanceToSquared(eye)-b.position.distanceToSquared(eye))
+  pool.forEach((dst,i)=>{
+   const src=lights[i]
+   if(!src||d>=26){dst.intensity=0;return}
+   dst.position.copy(src.position);dst.color.copy(src.color)
+   dst.distance=src.distance;dst.decay=src.decay;dst.intensity=src.intensity
+  })
+ }
+ return { prepare, update, nextSlide, rotateMirror, triggerVDG, getFloorY, FLOOR_VIEWS }
 }

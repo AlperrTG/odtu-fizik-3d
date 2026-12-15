@@ -9,6 +9,12 @@ function level(x,z){
  if(x>-25&&z<12&&z>-14)y=y+(pad-y)*Math.min(1,Math.min(12-z,z+14)/4)
  let g=Math.min(1,Math.max(0,Math.max(-66-x,x+26,-40-z,z+5))/10)
  y=y*g-(1-g)*1.35
+ // Blend the forecourt into the measured fall across Fizik Çimleri.
+ // Keep one grade under the Alle, lawn, monument and adjoining paving.
+ if(x>40 && x<141 && z>-49 && z<53){
+  const t=Math.min(1,(x-40)/17,(141-x)/27,(z+49)/15,(53-z)/13)
+  y+=(1.85-.055*(x-40)+.034*z-y)*t*t*(3-2*t)
+ }
  return y*f*f*(3-2*f)
 }
 let base=0
@@ -23,15 +29,36 @@ import {createFizikInterior} from './interior.js'
 import {createLivingCampus} from './living.js'
 import {buildCampusEnvironment} from './campus.js'
 import {createFoliageSystem} from './foliage.js'
-const $=id=>document.getElementById(id),pi=Math.PI,tau=pi*2,V=T.Vector3,C=T.Color,scene=new T.Scene(),cam=new T.PerspectiveCamera(56,1,.055,1520),ren=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'}),canvas=ren.domElement
+const $=id=>document.getElementById(id),pi=Math.PI,tau=pi*2,V=T.Vector3,C=T.Color,scene=new T.Scene(),cam=new T.PerspectiveCamera(56,1,.055,1520),ren=new T.WebGLRenderer({antialias:false,powerPreference:'high-performance'}),canvas=ren.domElement
 document.body.prepend(canvas)
 let seed=803,rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296),pick=a=>a[Math.floor(rand()*a.length)],clamp=T.MathUtils.clamp
-onresize=()=>{ren.setSize(innerWidth,innerHeight);ren.setPixelRatio(Math.min(1.75,devicePixelRatio));cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()};onresize()
+// Bound the drawing buffer independently of the CSS viewport and Retina scale.
+let qualIdx=1,adaptiveScale=1,frameEMA=0,samples=0,lastAdjust=0
+try{const saved=localStorage.getItem('odtu_render_quality');if(['0','1','2'].includes(saved))qualIdx=Number(saved)}catch{}
+function resizeGame(){
+ const w=Math.max(1,innerWidth),h=Math.max(1,innerHeight)
+ const ratio=Math.min(devicePixelRatio,[1.65,1.2,1][qualIdx],Math.sqrt([3200000,1750000,990000][qualIdx]/(w*h)))*adaptiveScale
+ ren.setDrawingBufferSize(w,h,ratio)
+ canvas.style.width=w+'px';canvas.style.height=h+'px'
+ cam.aspect=w/h;cam.updateProjectionMatrix()
+}
+onresize=()=>{resizeGame();drawPaused=true};resizeGame()
+function tuneResolution(dt){
+ if(dt<=0||document.hidden||inMenu)return
+ dt=Math.min(dt,.1)
+ frameEMA=frameEMA?frameEMA*.95+dt*.05:dt
+ const now=performance.now()
+ if(++samples<45||now-lastAdjust<3000)return
+ const prev=adaptiveScale
+ if(frameEMA>.028)adaptiveScale=Math.max(.72,adaptiveScale-.1)
+ else if(frameEMA<.0178)adaptiveScale=Math.min(1,adaptiveScale+.05)
+ if(prev!==adaptiveScale){resizeGame();lastAdjust=now;samples=0;frameEMA=0}
+}
 ren.toneMapping=T.ACESFilmicToneMapping;ren.toneMappingExposure=1.04
 ren.shadowMap.enabled=true;ren.shadowMap.type=T.PCFSoftShadowMap;ren.shadowMap.autoUpdate=false;ren.shadowMap.needsUpdate=true
 const sun=new T.DirectionalLight(0xffe6bd,3.35),ambient=new T.HemisphereLight(0xa2c6f0,0x6a5a44,.70)
 scene.add(sun,sun.target,ambient);sun.target.position.set(-28,0,18);sun.position.set(148,118,142);sun.castShadow=true
-Object.assign(sun.shadow.camera,{left:-235,right:235,bottom:-235,top:235,near:1,far:620});sun.shadow.mapSize.set(4096,4096);sun.shadow.bias=-.00018;sun.shadow.normalBias=.038
+Object.assign(sun.shadow.camera,{left:-235,right:235,bottom:-235,top:235,near:1,far:620});sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.00018;sun.shadow.normalBias=.038
 scene.fog=new T.FogExp2(0xc4d8ec,.00092)
 
 // Procedural PMREM Sky Environment Map for Realistic PBR Reflections (Glass, Concrete, Metal, Aircraft)
@@ -56,7 +83,7 @@ const sky=new T.Mesh(new T.SphereGeometry(1360,48,28),new T.ShaderMaterial({
  fragmentShader:`varying vec3 v;uniform float night,uTime;uniform vec3 uSun;
  float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
  float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}
- float fbm(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*noise(p);p=p*2.04+vec2(13.7,7.3);a*=.5;}return s;}
+ float fbm(vec2 p){float s=.046875,a=.5;for(int i=0;i<3;i++){s+=a*noise(p);p=p*2.04+vec2(13.7,7.3);a*=.5;}return s;}
  void main(){
   vec3 d=normalize(v);
   float h=clamp(d.y,0.,1.);
@@ -429,14 +456,21 @@ let pos=groundMesh.attributes.position,uv=groundMesh.attributes.uv
 for(let i=0;i<pos.count;i++){let x=pos.getX(i),z=pos.getZ(i);pos.setY(i,level(x,z)-.042);uv.setXY(i,x/6.5,z/6.5)}
 groundMesh.computeVertexNormals()
 const uGroundSnow={value:0}
+const noiseBytes=new Uint8Array(256*256)
+let noiseSeed=37013
+for(let i=0;i<noiseBytes.length;i++){noiseSeed=(Math.imul(noiseSeed,1664525)+1013904223)>>>0;noiseBytes[i]=noiseSeed>>>24}
+const noiseMap=new T.DataTexture(noiseBytes,256,256,T.RedFormat)
+noiseMap.minFilter=noiseMap.magFilter=T.LinearFilter
+noiseMap.wrapS=noiseMap.wrapT=T.RepeatWrapping;noiseMap.needsUpdate=true
 const groundMat=new T.MeshStandardMaterial({map:mats.grass.map,bumpMap:mats.grass.bumpMap,bumpScale:.032,roughness:.95,metalness:0})
 groundMat.onBeforeCompile=s=>{
  s.uniforms.uGroundSnow=uGroundSnow
+ s.uniforms.uMeadowNoise={value:noiseMap}
  s.vertexShader='varying vec3 vGWPos;varying vec3 vGWNorm;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvGWPos=(modelMatrix*vec4(transformed,1.)).xyz;\nvGWNorm=normalize(mat3(modelMatrix)*normal);')
  s.fragmentShader=`uniform float uGroundSnow;varying vec3 vGWPos;varying vec3 vGWNorm;
- float gHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
- float gNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(gHash(i),gHash(i+vec2(1.,0.)),f.x),mix(gHash(i+vec2(0.,1.)),gHash(i+vec2(1.,1.)),f.x),f.y);}
- float gFbm(vec2 p){float v=0.,a=.5;for(int i=0;i<4;i++){v+=a*gNoise(p);p=mat2(.8,.6,-.6,.8)*p*2.03;a*=.5;}return v;}
+ uniform sampler2D uMeadowNoise;
+ float gNoise(vec2 p){return texture2D(uMeadowNoise,(p+.5)/256.).r;}
+ float gFbm(vec2 p){float v=.03125,a=.5;for(int i=0;i<3;i++){v+=a*gNoise(p);p=mat2(.8,.6,-.6,.8)*p*2.03;a*=.5;}return v;}
  \n`+s.fragmentShader.replace('#include <map_fragment>',`
   vec2 p=vGWPos.xz;
   // Blend two non-commensurate rotated grass texture scales -> ZERO visible tiling from any altitude!
@@ -461,6 +495,19 @@ groundMat.onBeforeCompile=s=>{
   baseG=mix(baseG,cSoil,smoothstep(.04,.22,slope)*.78+smoothstep(.64,.90,m3*m2)*.34);
   float farDist=smoothstep(270.,620.,length(p-vec2(-20.,20.)));
   baseG=mix(baseG,vec3(.055,.092,.024),farDist*.46);
+  // Fizik Çimleri: mown turf in the surveyed outline, painted directly on
+  // the terrain to avoid a second overlapping ground surface.
+  if(p.x>58. && p.x<114. && p.y> -31. && p.y<37.){
+   float west=max(63.1+.01*p.y,68.55+.49*(p.y-34.68));
+   west+=4.6*(1.-smoothstep(-23.,-21.,p.y));
+   float edge=min(min(p.x-west,110.6+.013*p.y-p.x),min(p.y+28.1+.011*(p.x-88.),34.43-.012*(p.x-88.)-p.y));
+   float mow=sin((p.x-.014*p.y)*1.13);
+   vec3 turf=mix(vec3(.062,.179,.022),vec3(.139,.252,.042),.22+.48*m3+.28*m2+.075*mow);
+   float trail=6.74+(p.x-74.14)*(p.x<74.14?.3155:.5957);
+   float wear=1.-smoothstep(.08,.6+.32*micro,abs(p.y-trail));
+   turf=mix(turf,vec3(.226,.19,.064),wear*(.34+.35*m3));
+   baseG=mix(baseG,turf,smoothstep(-.7,.63,edge+.28*(micro-.5)));
+  }
   baseG*=(.56+detail*.78+micro*.26);
   // Smooth snow blanket in ODTÜ Kışı mode (linear!)
   if(uGroundSnow>.01){
@@ -507,7 +554,7 @@ const nav=[...document.querySelectorAll('#views button')],target=new V(),sph=new
 let walking=false,tour=false,flying=false,drag=null,yaw=0,pitch=0,phase=0,evening=false,clock=new T.Clock(),pinch=0
 cam.rotation.order='YXZ'
 const oldGuide=$('guide').innerHTML
-const flyGuide='<strong>Uçuş ve görev kontrolleri</strong><br>3 hava aracı, 10 mühimmat, 6 kampüs görevi, dost kanat adamı, çoklu füze kilidi ve dinamik hava koşulları.<br><br><b>1 · 20mm Top</b> (500+ skor: hızlı top) &nbsp; <b>2 · Güdümlü Füze</b> (2–4 hedefe kilit)<br><b>3 · Sismik</b> &nbsp; <b>4 · Misket</b> &nbsp; <b>5 · EMP</b> &nbsp; <b>6 · Kriyo (2×)</b> &nbsp; <b>7 · Varil</b> &nbsp; <b>8 · Topçu</b><br><b>9 · Kara Delik</b> &nbsp; <b>0 · İyon Lazeri</b><br><br><b>Y</b> · Kanat adamı &nbsp; <b>U</b> · Hangar ve görevler<br><b>L</b> · Optik (FLIR / NVG) &nbsp; <b>N</b> · Yağmur &nbsp; <b>I</b> · Kar<br><b>J</b> · Paraşütle atla &nbsp; <b>O</b> · Fotoğraf modu &nbsp; <b>K</b> · Sinema'
+const flyGuide='<strong>Uçuş ve görev kontrolleri</strong><br>Fareyi tıklamadan hareket ettir. Fareyi kendine çekince burun kalkar, ileri itince alçalır. Sağa ve sola hareket dönüşü yönetir. Küçük orta daireye dönünce kanatlar düzlenir. F2 ile fareyi aç veya kapat.<br>3 hava aracı, 10 mühimmat, 6 kampüs görevi, dost kanat adamı, çoklu füze kilidi ve dinamik hava koşulları.<br><br><b>WASD / Oklar veya Fare</b> · Yönlendirme (Sol tık: ateş, Sağ tık sürükle: kamera, Tekerlek: gaz)<br><b>1 · 20mm Top</b> (500+ skor: hızlı top) &nbsp; <b>2 · Güdümlü Füze</b> (2–4 hedefe kilit)<br><b>3 · Sismik</b> &nbsp; <b>4 · Misket</b> &nbsp; <b>5 · EMP</b> &nbsp; <b>6 · Kriyo (2×)</b> &nbsp; <b>7 · Varil</b> &nbsp; <b>8 · Topçu</b><br><b>9 · Kara Delik</b> &nbsp; <b>0 · İyon Lazeri</b><br><br><b>Y</b> · Kanat adamı &nbsp; <b>U</b> · Hangar ve görevler<br><b>L</b> · Optik (FLIR / NVG) &nbsp; <b>N</b> · Yağmur &nbsp; <b>I</b> · Kar<br><b>J</b> · Paraşütle atla &nbsp; <b>O</b> · Fotoğraf modu &nbsp; <b>K</b> · Sinema'
 const camLabels=['Takip','3D Kokpit','Pilot']
 const optLabels=['Optik','FLIR','NVG']
 const craftLabels=['Avcı','Bombardıman','Helikopter']
@@ -572,12 +619,12 @@ function sync(){
  document.body.classList.toggle('nvg',opt===2)
  document.body.classList.toggle('walking',walking&&!flying)
  document.body.classList.toggle('driving',!!es?.driving&&!flying)
- $('walk').textContent=walking?'Serbest kamera':'Yürüyüş';$('walk').classList.toggle('on',walking)
+ $('walk').textContent=es?.driving?'Cipten in':walking?'Serbest kamera':'Yürüyüş';$('walk').classList.toggle('on',walking)
  $('mobile').classList.toggle('active',walking&&!flying&&!es?.driving)
  $('orbit').textContent=tour?'Durdur':'Otomatik tur';$('orbit').classList.toggle('on',tour)
  $('fly').textContent=flying?'Uçuştan çık':'Uçuşa geç';$('fly').classList.toggle('on',flying)
  document.body.classList.toggle('flying',flying)
- $('guide').innerHTML=flying?flyGuide:oldGuide
+ if($('guide').dataset.mode!==String(flying)){$('guide').innerHTML=flying?flyGuide:oldGuide;$('guide').dataset.mode=String(flying)}
  if(es){
   gBtns.forEach((b,i)=>b.classList.toggle('on',i===es.groundTool))
   $('gdrive').innerHTML=es.driving?'<kbd>E</kbd> Cipten in':'<kbd>E</kbd> Cipe bin'
@@ -588,7 +635,11 @@ function sync(){
   document.body.classList.toggle('fpv',t.camMode===1&&!t.crashed&&!t.cineActive&&!t.ejected)
   document.body.classList.toggle('cinema',t.cineActive)
   document.body.classList.toggle('frozen',t.frozen)
+  if(!planeSim.canSteer())hideYoke()
   $('fcraft').textContent=craftLabels[t.craftIdx]
+  $('fmouse').classList.toggle('on',t.mouseSteer)
+  $('fmouse').textContent=t.mouseSteer?'Fare açık':'Fare kapalı'
+  $('fmouse').setAttribute('aria-pressed',String(t.mouseSteer))
   $('fcam').textContent=camLabels[t.camMode]
   $('fwing').classList.toggle('on',t.wingmanActive)
   $('fopt').textContent=optLabels[opt];$('fopt').classList.toggle('on',opt>0)
@@ -602,13 +653,17 @@ function sync(){
   $('fpause').textContent=t.paused?'Devam':'Duraklat'
   $('fpause').classList.toggle('on',t.paused)
   wBtns.forEach((b,i)=>b.classList.toggle('on',i===t.weaponIdx))
-  $('tip').textContent=t.frozen?'Fotoğraf modu · Sürükle/WASD ile gez · [O] Devam · [H] Arayüz':t.ejected?'Paraşüt · WASD ile yönlendir · İnişte yürüyüşe geçer':t.crashed?'[R] Yeni uçak · [T] Kampüsü onar · Sürükleyip incele':t.craftIdx===2?'Helikopter · Shift yüksel, F alçal, WASD eğil · [U] Hangar · [Y] Filo':t.weapon.ccip?'Boşluk / Tık: '+t.weapon.name+' · [1-0] Silah · [Y] Filo · [U] Hangar':'Boşluk / Tık: '+t.weapon.name+' · [1-0] Silah · [Y] Filo · [U] Hangar · [O] Foto'
+  $('tip').textContent=t.frozen?'Fotoğraf modu · Sürükle/WASD ile gez · [O] Devam · [H] Arayüz':t.ejected?'Paraşüt · WASD ile yönlendir · İnişte yürüyüşe geçer':t.crashed?'[R] Yeni uçak · [T] Kampüsü onar · Sürükleyip incele':t.craftIdx===2?'Helikopter · Fare veya WASD ile yönlendir · Shift yüksel, F alçal · [U] Hangar':t.mouseSteer?'Fare ↓ burun kalkar · Fare ↑ burun iner · Sağ sürükle kamera · F2 kapat':'WASD ile yönlendir · Fareyi açmak için F2'
  }else{
   document.body.classList.remove('fpv','cinema','frozen')
+  $('myoke').style.display='none'
   $('tip').textContent=es?.driving?'ODTÜ 4×4 · WASD sür · Boşluk drift · [E] İn':walking?(es?.groundTool===1?'Stinger · Hedefe bakıp Boşluk/Tık ile ateşle · [E] Cip':es?.groundTool===2?'Lazer · Noktaya nişan alıp hava saldırısı çağır · [E] Cip':'WASD ile yürü · [2] Stinger · [3] Lazer · [E] Cip'):'Sürükle ve döndür · Çift tıkla · [4] P1 Amfi · [5] E. İnönü · [6] Alle · [7] Kütüphane · [8] Kampüs'
  }
 }
-function setOrbit(t){target.copy(t);sph.setFromVector3(cam.position.clone().sub(target));walking=false;tour=false;sync()}
+function leaveVehicle(){
+ if(extras?.getState().driving)extras.toggleDrive(true,cam.position)
+}
+function setOrbit(t){leaveVehicle();target.copy(t);sph.setFromVector3(cam.position.clone().sub(target));walking=false;tour=false;sync()}
 function view(i){
  if(flying){flying=false;planeSim.setActive(false);applyLight()}
  let [p,t]=places[i];cam.position.set(...p);if(innerWidth<650&&i!=1)cam.position.lerp(new V(...t),-.38)
@@ -623,7 +678,7 @@ function blocked(x,z){
  if(inP1)return false
  return footprints.some(p=>inside(x,z,p))
 }
-planeSim=createPlaneSim({T,scene,cam,keys,level,airBoxes,airPolys,inside,treeSpots,onStateChange:()=>{sync();syncMenu()},onBlastCars:(pt,sc)=>worldFX?.blastCars(pt,sc),onPullCars:(c,dt)=>worldFX?.pullCars(c,dt),onBlastTopples:(pt,sc)=>extras?.blastTopples(pt,sc),getPhysics:()=>physLab?.phys,onCollapseBuilding:name=>campusEnv.collapseBuilding(name),onRestoreBuildings:()=>campusEnv.restoreBuildings(),onMissionEnv:({snow,evening:ev})=>{const ws=worldFX?.getState();if(ws&&!!ws.snowOn!==!!snow)worldFX.toggleSnow(true);if(typeof ev==='boolean')evening=ev;applyLight()},onLandWalk:(p,y)=>{
+planeSim=createPlaneSim({T,scene,cam,keys,level,airBoxes,airPolys,inside,treeSpots,onStateChange:()=>{sync();if(inMenu)syncMenu()},onBlastCars:(pt,sc)=>worldFX?.blastCars(pt,sc),onPullCars:(c,dt)=>worldFX?.pullCars(c,dt),onBlastTopples:(pt,sc)=>extras?.blastTopples(pt,sc),getPhysics:()=>physLab?.phys,onCollapseBuilding:name=>campusEnv.collapseBuilding(name),onRestoreBuildings:()=>campusEnv.restoreBuildings(),onMissionEnv:({snow,evening:ev})=>{const ws=worldFX?.getState();if(ws&&!!ws.snowOn!==!!snow)worldFX.toggleSnow(true);if(typeof ev==='boolean')evening=ev;applyLight()},onLandWalk:(p,y)=>{
  flying=false;planeSim.setActive(false);applyLight()
  walking=true;tour=false;nav.forEach(b=>b.classList.remove('on'))
  cam.position.set(p.x,walkFloor(p.x,p.z)+1.69,p.z);yaw=y;pitch=0;sync()
@@ -644,7 +699,7 @@ extras=createExtras({T,scene,cam,level,blocked,vfx:planeSim.vfx,playAudio:planeS
 living=createLivingCampus({T,scene,level})
 const floorBtns=[...document.querySelectorAll('#floorbar [data-fl]')]
 let walkY=1.85
-function jumpFloor(key){
+function jumpFloor(key){leaveVehicle();
  const fv=fizikInterior.FLOOR_VIEWS[key];if(!fv)return
  if(flying){flying=false;planeSim.setActive(false);applyLight()}
  cam.position.set(...fv.pos);walkY=fv.floorY
@@ -661,13 +716,23 @@ floorBtns.forEach(b=>b.onclick=()=>jumpFloor(b.dataset.fl))
 $('labSlide').onclick=()=>fizikInterior.nextSlide()
 $('labMirror').onclick=()=>fizikInterior.rotateMirror()
 $('labVDG').onclick=()=>fizikInterior.triggerVDG()
-let qualIdx=0
-const qualLabels=['Ultra','Yüksek','Hızlı']
+const qualLabels=['Ultra','Dengeli','Hızlı']
+function applyQuality(){
+ $('qualbtn').textContent=qualLabels[qualIdx]
+ $('qualbtn').title='Grafik kalitesi · '+qualLabels[qualIdx]
+ foliage.setQuality(qualIdx)
+ const size=[4096,2048,1024][qualIdx]
+ if(sun.shadow.mapSize.x!==size){
+  sun.shadow.map?.dispose();sun.shadow.map=null;sun.shadow.mapSize.set(size,size)
+ }
+ ren.shadowMap.needsUpdate=true
+ adaptiveScale=1;frameEMA=0;samples=0;resizeGame()
+}
+applyQuality()
 $('qualbtn').onclick=()=>{
  qualIdx=(qualIdx+1)%3
- $('qualbtn').textContent=qualLabels[qualIdx]
- foliage.setQuality(qualIdx)
- ren.setPixelRatio(qualIdx===2?1:Math.min(qualIdx===1?1.35:1.75,devicePixelRatio))
+ try{localStorage.setItem('odtu_render_quality',String(qualIdx))}catch{}
+ applyQuality()
  planeSim.showToast('Grafik detayı: '+qualLabels[qualIdx],false,1.5)
 }
 
@@ -746,7 +811,7 @@ function syncMenu(){
  $('stAgi').textContent=agi;$('sbAgi').style.width=agi+'%'
  $('stPwr').textContent=pwr;$('sbPwr').style.width=pwr+'%'
 }
-function openMenu(show){
+function openMenu(show){leaveVehicle();
  inMenu=!!show
  if(inMenu){
   if(flying){flying=false;planeSim.setActive(false)}
@@ -793,7 +858,7 @@ document.querySelectorAll('[data-pp]').forEach(b=>b.onclick=()=>{
 })
 $('ptorn').onclick=()=>{physLab.toggleTornado();syncPhysUI()}
 function stop(){tour=false;nav.forEach(b=>b.classList.remove('on'));sync()}
-function toggleFly(){
+function toggleFly(){leaveVehicle();
  if(inMenu)openMenu(false)
  flying=!flying
  if(flying){
@@ -806,6 +871,7 @@ function toggleFly(){
  sync()
 }
 function moveWalk(){
+ if(extras.getState().driving){$('gdrive').onclick();return}
  if(flying){flying=false;planeSim.setActive(false);applyLight()}
  stop()
  if(walking){setOrbit(cam.getWorldDirection(new V()).multiplyScalar(8).add(cam.position));return}
@@ -817,6 +883,7 @@ $('fly').onclick=toggleFly
 $('rain').onclick=()=>{worldFX.toggleRain();applyLight();sync()}
 $('snow').onclick=()=>{worldFX.toggleSnow();applyLight();sync()}
 $('fcraft').onclick=()=>planeSim.cycleCraft()
+$('fmouse').onclick=()=>planeSim.toggleMouseSteer()
 $('fcam').onclick=()=>planeSim.cycleCam()
 $('fwing').onclick=()=>planeSim.toggleWingman()
 $('fopt').onclick=()=>{worldFX.cycleOptics();sync()}
@@ -836,30 +903,58 @@ wBtns.forEach(b=>b.onclick=()=>planeSim.setWeapon(+b.dataset.w))
 gBtns.forEach(b=>b.onclick=()=>{extras.setGroundTool(+b.dataset.g);sync()})
 $('gdrive').onclick=()=>{
  const r=extras.toggleDrive(walking,cam.position)
- if(r&&!r.entered&&r.exitPos){cam.position.set(r.exitPos.x,walkFloor(r.exitPos.x,r.exitPos.z)+1.69,r.exitPos.z);yaw=r.yaw;pitch=0}
+ if(r&&!r.entered&&r.exitPos){walkY=walkFloor(r.exitPos.x,r.exitPos.z);cam.position.set(r.exitPos.x,walkY+1.69,r.exitPos.z);yaw=r.yaw;pitch=0}
  sync()
 }
-$('orbit').onclick=()=>{if(flying){flying=false;planeSim.setActive(false);applyLight()}if(tour){stop();return}walking=false;tour=true;phase=.87;nav.forEach(b=>b.classList.remove('on'));sync()}
+$('orbit').onclick=()=>{leaveVehicle();if(flying){flying=false;planeSim.setActive(false);applyLight()}if(tour){stop();return}walking=false;tour=true;phase=.87;nav.forEach(b=>b.classList.remove('on'));sync()}
 $('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()
 $('help').onclick=()=>$('guide').hidden=!$('guide').hidden
 $('light').onclick=()=>{evening=!evening;applyLight()}
-let downPt=null,moved=false
+let downPt=null,moved=false,dragBtn=-1
+canvas.oncontextmenu=e=>{if(flying)e.preventDefault()}
+function hideYoke(){$('myoke').style.display='none';planeSim?.clearMouseInput()}
 canvas.onpointerdown=e=>{
+ if(flying&&planeSim.isPaused())return
  if(!flying)stop()
+ if(flying&&e.button===2)hideYoke()
  canvas.setPointerCapture(e.pointerId)
- drag=[e.clientX,e.clientY];downPt=[e.clientX,e.clientY];moved=false
+ drag=[e.clientX,e.clientY];downPt=[e.clientX,e.clientY];moved=false;dragBtn=e.button
  if(flying&&e.button===0){planeSim.setMouseFire(true);planeSim.fire()}
  else if(walking&&!flying&&e.button===0)extras.fireGround(walking)
 }
 canvas.onpointermove=e=>{
+ if(flying&&!pinch){
+  const camOrbit=drag&&(dragBtn===2||planeSim.needsOrbit())
+  if(camOrbit){
+   if(downPt&&Math.hypot(e.clientX-downPt[0],e.clientY-downPt[1])>8){moved=true;planeSim.setMouseFire(false)}
+   const x=(e.clientX-drag[0])*.005,y=(e.clientY-drag[1])*.005;drag=[e.clientX,e.clientY]
+   if(moved)planeSim.dragLook(x,y)
+   return
+  }
+  if(planeSim.canSteer()&&e.pointerType!=='touch'){
+   const cx=innerWidth/2,cy=innerHeight/2,r=Math.max(54,Math.min(260,cy*.56,cx*.55))
+   const dx=e.clientX-cx,dy=e.clientY-cy
+   const scale=Math.max(r,Math.hypot(dx,dy))
+   const nx=dx/scale,ny=dy/scale
+   planeSim.setMouseInput(nx,-ny)
+   const x=cx+nx*r,y=cy+ny*r
+   $('myoke').style.display='block'
+   $('myRange').setAttribute('r',r)
+   $('myC').setAttribute('r',r*.075)
+   $('myL').setAttribute('x2',x);$('myL').setAttribute('y2',y)
+   $('myP').setAttribute('cx',x);$('myP').setAttribute('cy',y)
+  }else hideYoke()
+  return
+ }
  if(!drag||pinch)return
- if(downPt&&Math.hypot(e.clientX-downPt[0],e.clientY-downPt[1])>8){moved=true;if(flying)planeSim.setMouseFire(false)}
+ if(downPt&&Math.hypot(e.clientX-downPt[0],e.clientY-downPt[1])>8)moved=true
  let x=(e.clientX-drag[0])*.005,y=(e.clientY-drag[1])*.005;drag=[e.clientX,e.clientY]
- if(flying){if(moved)planeSim.dragLook(x,y)}
- else if(walking){yaw-=x;pitch=clamp(pitch-y,-1.4,1.48)}
+ if(walking){yaw-=x;pitch=clamp(pitch-y,-1.4,1.48)}
  else{sph.theta-=x;sph.phi=clamp(sph.phi-y,.05,pi-.1)}
 }
-canvas.onpointerup=canvas.onpointercancel=()=>{drag=null;downPt=null;planeSim.setMouseFire(false)}
+canvas.onpointerup=canvas.onpointercancel=()=>{drag=null;downPt=null;dragBtn=-1;planeSim.setMouseFire(false)}
+canvas.onpointerleave=()=>{if(flying){hideYoke();if(planeSim.canSteer())planeSim.setMouseInput(0,0)}}
+window.addEventListener('resize',()=>{if(flying)hideYoke()})
 canvas.onwheel=e=>{e.preventDefault();if(flying){planeSim.adjustThrottle(-clamp(e.deltaY*.0006,-.12,.12));return}stop();if(walking){step(0,-clamp(e.deltaY*.015,-1.6,1.6))}else sph.radius=clamp(sph.radius*Math.exp(clamp(e.deltaY*.0018,-.6,.6)),.8,460)}
 canvas.ondblclick=e=>{
  if(flying)return
@@ -875,6 +970,7 @@ onkeydown=e=>{if(e.ctrlKey||e.metaKey||inMenu)return;let k=e.code;if(k=='KeyH'&&
  if(k=='KeyL'&&!e.repeat){worldFX.cycleOptics();sync();return}
  if(flying){
   if(/^(Key[WASDQEFZB]|Arrow.*|Space|Tab)$/.test(k))e.preventDefault()
+  if(planeSim.isPaused()&&!['KeyP','Escape','KeyR','KeyG','KeyM'].includes(k))return
   if(!e.repeat){
    if(k=='Space')planeSim.fire()
    if(/^Digit[1-9]$/.test(k))planeSim.setWeapon(+k[5]-1)
@@ -888,9 +984,10 @@ onkeydown=e=>{if(e.ctrlKey||e.metaKey||inMenu)return;let k=e.code;if(k=='KeyH'&&
    if(k=='KeyK')planeSim.toggleCinema()
    if(k=='KeyC')planeSim.cycleCam()
    if(k=='KeyX')planeSim.toggleSmoke()
+   if(k=='F2'){e.preventDefault();planeSim.toggleMouseSteer()}
    if(k=='KeyM')planeSim.toggleSound()
-   if(k=='KeyR')planeSim.reset('air')
-   if(k=='KeyG')planeSim.reset('ground')
+   if(k=='KeyR'){hideYoke();planeSim.reset('air')}
+   if(k=='KeyG'){hideYoke();planeSim.reset('ground')}
    if(k=='KeyT'){planeSim.repairAll();worldFX.repairAll();extras.repairAll()}
    if(k=='KeyP')planeSim.togglePause()
    if(k=='Escape'){const t=planeSim.getTelemetry();if(t.frozen)planeSim.toggleFreeze();else if(t.cineActive)planeSim.skipCinema();else toggleFly()}
@@ -908,7 +1005,7 @@ onkeydown=e=>{if(e.ctrlKey||e.metaKey||inMenu)return;let k=e.code;if(k=='KeyH'&&
  if(walking&&!e.repeat){
   if(k=='KeyE'){
    const r=extras.toggleDrive(walking,cam.position)
-   if(r&&!r.entered&&r.exitPos){cam.position.set(r.exitPos.x,walkFloor(r.exitPos.x,r.exitPos.z)+1.69,r.exitPos.z);yaw=r.yaw;pitch=0}
+   if(r&&!r.entered&&r.exitPos){walkY=walkFloor(r.exitPos.x,r.exitPos.z);cam.position.set(r.exitPos.x,walkY+1.69,r.exitPos.z);yaw=r.yaw;pitch=0}
    sync();return
   }
   if(k=='Space'){if(extras.fireGround(walking)){e.preventDefault();return}}
@@ -916,7 +1013,11 @@ onkeydown=e=>{if(e.ctrlKey||e.metaKey||inMenu)return;let k=e.code;if(k=='KeyH'&&
  }
  if(!walking&&/^Digit[1-8]$/.test(k))view(+k[5]-1)
  if(/^(Key[WASDQE]|Arrow.*|Space)$/.test(k)){stop();e.preventDefault()}keys[k]=true}
-onkeyup=e=>keys[e.code]=false;onblur=()=>{drag=null;for(let k in keys)keys[k]=false}
+onkeyup=e=>keys[e.code]=false;onblur=()=>{
+ drag=null;downPt=null;dragBtn=-1;moved=false;pinch=0
+ hideYoke();for(let k in keys)keys[k]=false
+ if(flying){planeSim.releaseControls();if(!planeSim.isPaused())planeSim.togglePause()}
+}
 document.querySelectorAll('[data-k]').forEach(b=>{b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys[b.dataset.k]=true};b.onpointerup=b.onpointercancel=()=>keys[b.dataset.k]=false})
 document.querySelectorAll('[data-f]').forEach(b=>{
  const act=b.dataset.f
@@ -937,27 +1038,49 @@ function step(x,z){
  if(!walking||!blocked(p.x+u,p.z))p.x+=u
  if(!walking||!blocked(p.x,p.z+v))p.z+=v
 }
-function animate(){
- let dt=Math.min(.075,clock.getDelta()),s=dt*((keys.ShiftLeft||keys.ShiftRight)?10:walking?3.8:7),key=(a,b)=>+(!!keys[a]||!!keys[b])
+let drawPaused=true
+let lastFrame=-1e6,fpsFrames=0,fpsStart=0
+function countFrame(now){
+ if(!fpsStart||now-fpsStart>2500){fpsStart=now;fpsFrames=0;return}
+ fpsFrames++
+ if(now-fpsStart>=900){
+  $('fps').textContent=Math.round(1000*fpsFrames/(now-fpsStart))+' FPS'
+  fpsStart=now;fpsFrames=0
+ }
+}
+function animate(now=performance.now()){
+ if((introOpen||inMenu)&&now-lastFrame<(introOpen?90:31)){requestAnimationFrame(animate);return}
+ lastFrame=now
+ const delta=clock.getDelta()
+ if(document.hidden){requestAnimationFrame(animate);return}
+ if(flying&&planeSim.isPaused()){
+  if(ren.shadowMap.needsUpdate||drawPaused)ren.render(scene,cam)
+  if(drawPaused){fpsStart=0;$('fps').textContent="Duraklatıldı"}
+  drawPaused=false;requestAnimationFrame(animate);return
+ }
+ drawPaused=true
+ if(!inMenu)countFrame(now);else fpsStart=0
+ tuneResolution(delta)
+ let dt=Math.min(.075,delta),s=dt*((keys.ShiftLeft||keys.ShiftRight)?10:walking?3.8:7),key=(a,b)=>+(!!keys[a]||!!keys[b])
  const ts=physLab.phys.timeScale
  if(inMenu){
   sky.material.uniforms.uTime.value+=dt
   worldFX.update(dt,false,evening,null,false)
   living.update(dt,cam.position,false,false,evening,null,false,null)
-  foliage.update(dt,sun.position,false,false,null,1.0)
   campusEnv.update(dt,evening)
   planeSim.updateShowcase(dt)
+  foliage.update(dt,sun.position,false,false,null,1.0,cam.position)
  }else if(flying){
   planeSim.update(dt,!!drag&&moved)
   const t=planeSim.getTelemetry()
-  if(!t.frozen){
+  if(!t.frozen&&!t.paused){
    const ws0=worldFX.getState()
    sky.material.uniforms.uTime.value+=dt*ts
    worldFX.update(dt*ts,true,evening,t.pos,t.crashed)
    extras.update(dt*ts,false,true,evening,keys)
    physLab.update(dt,(c,d)=>worldFX.pullCars(c,d))
    living.update(dt*ts,cam.position,false,true,evening,t.pos,physLab.phys.tornadoOn,physLab.phys.tornadoPos)
-   foliage.update(dt*ts,sun.position,!!ws0?.snowOn,physLab.phys.tornadoOn,physLab.phys.tornadoPos,ws0?.rainOn?1.9:1.0)
+   foliage.update(dt*ts,sun.position,!!ws0?.snowOn,physLab.phys.tornadoOn,physLab.phys.tornadoPos,ws0?.rainOn?1.9:1.0,cam.position)
    campusEnv.update(dt*ts,evening)
   }
   $('labbar').classList.remove('show')
@@ -1011,9 +1134,10 @@ function animate(){
   if(up.rapidCannon)tags.push('<span>Hızlı top</span>')
   if(up.multiLock)tags.push('<span>4× kilit</span>')
   if(up.nanoRepair)tags.push('<span>Oto onarım</span>')
-  $('upgs').innerHTML=tags.join('')
+  const tagHTML=tags.join('');if($('upgs').dataset.last!==tagHTML){$('upgs').innerHTML=tagHTML;$('upgs').dataset.last=tagHTML}
   document.body.classList.toggle('cinema',t.cineActive)
   document.body.classList.toggle('frozen',t.frozen)
+  if(!planeSim.canSteer())hideYoke()
   if(t.cineActive)$('cinetxt').textContent=t.cineLabel||'Yavaş çekim'
   $('hspd').textContent=t.speedKmh+' km/h'
   $('halt').textContent=t.agl+' m'
@@ -1108,7 +1232,7 @@ function animate(){
   if(labInfo.activeFloor)floorBtns.forEach(b=>b.classList.toggle('on',b.dataset.fl===labInfo.activeFloor))
   if(labInfo.hint){$('tip').textContent=labInfo.hint;window._hadLabHint=true}else if(window._hadLabHint){window._hadLabHint=false;sync()}
   const ws=worldFX.getState(),es=extras.getState()
-  foliage.update(dt*ts,sun.position,!!ws?.snowOn,physLab.phys.tornadoOn,physLab.phys.tornadoPos,ws?.rainOn?1.9:1.0)
+  foliage.update(dt*ts,sun.position,!!ws?.snowOn,physLab.phys.tornadoOn,physLab.phys.tornadoPos,ws?.rainOn?1.9:1.0,cam.position)
   campusEnv.update(dt*ts,evening)
   $('stormfx').style.opacity=ws.stormFlash>0.01?String(ws.stormFlash*.82):'0'
   $('gforce').style.opacity='0'
@@ -1137,6 +1261,6 @@ function animate(){
    }
   }
  }
- sky.position.copy(cam.position);ren.render(scene,cam);requestAnimationFrame(animate)
+ fizikInterior.prepare(cam.position);sky.position.copy(cam.position);ren.render(scene,cam);requestAnimationFrame(animate)
 }
 view(0);openMenu(true);animate()

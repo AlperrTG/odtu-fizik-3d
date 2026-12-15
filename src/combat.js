@@ -1,3 +1,4 @@
+import {initMotion,moveAircraft} from './flightMotion.js'
 export const WEAPONS=[
  {id:'cannon',name:'20mm Top',short:'Top',cd:.085,color:'#ffcf5c',ccip:false,maxAmmo:240},
  {id:'missile',name:'Güdümlü Füze',short:'Füze',cd:.48,color:'#ff7838',ccip:false,maxAmmo:12},
@@ -319,7 +320,7 @@ export function createCombatSystem({
   const hp=opts.hp||(38+wave*6)
   enemies.push({
    id:'enemy_'+idx+'_'+Math.floor(clockT*10),name:opts.name||('Düşman Avcı #'+(idx+1)),
-   grp,pos,vel,hp,maxHp:hp,alive:true,dying:false,dieT:0,
+   grp,pos,vel,motion:initMotion(vel,grp,campaign.id==='sadi'),hp,maxHp:hp,alive:true,dying:false,dieT:0,
    fireT:2.2+idx*1.1,orbitBias:idx%2?1:-1,smokeT:0,radius:2.2,
    attackDefend:!!opts.attackDefend,home:opts.home||null
   })
@@ -1376,19 +1377,8 @@ export function createCombatSystem({
     const a=clockT*.42*e.orbitBias+(e.orbitBias>0?0:pi)
     goal=new V(center.x+Math.cos(a)*88,center.y+Math.sin(clockT*.7)*8,center.z+Math.sin(a)*88)
    }
-   const desired=goal.sub(e.pos).normalize().multiplyScalar(23)
-   const prevDir=e.vel.clone().normalize()
-   e.vel.lerp(desired,clamp(dt*1.35,0,1)).setLength(23)
-   e.pos.addScaledVector(e.vel,dt)
-   const minAlt=level(e.pos.x,e.pos.z)+22
-   if(e.pos.y<minAlt){e.pos.y=minAlt;e.vel.y=Math.max(0,e.vel.y)}
-   e.grp.position.copy(e.pos)
+   moveAircraft(e,goal,dt,level)
    const dir=e.vel.clone().normalize()
-   const turnCross=prevDir.clone().cross(dir)
-   const bank=clamp(turnCross.y*28,-.95,.95)
-   e.grp.lookAt(e.pos.clone().add(dir))
-   e.grp.rotateY(pi)
-   e.grp.rotateZ(bank)
 
    // Fire red tracers if lined up on player (or defended campus building)!
    if(isFlying&&!st.crashed&&(aimIsDefend||aaEnabled)&&!st.onGround){

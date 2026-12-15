@@ -37,7 +37,7 @@ body.nvg #optfx:after{content:'NVG · GECE GÖRÜŞÜ';position:fixed;bottom:20v
 #cineTop,#cineBot{position:fixed;left:0;right:0;height:0;background:#08090a;pointer-events:none;transition:height .28s ease;z-index:6}
 #cineTop{top:0}#cineBot{bottom:0;display:flex;align-items:center;justify-content:center;overflow:hidden}
 body.cinema #cineTop,body.cinema #cineBot{height:9.5vh}
-body.cinema header,body.cinema footer,body.cinema #fhud,body.cinema #wbar,body.cinema #radar,body.cinema #tip,body.cinema #falert,body.cinema #zhud,body.cinema #reticle,body.cinema #notes,body.cinema #bosshud,body.cinema #ringhud,body.cinema #missionhud,body.cinema #objmark{opacity:0;pointer-events:none}
+body.cinema header,body.cinema footer,body.cinema #fhud,body.cinema #wbar,body.cinema #radar,body.cinema #tip,body.cinema #falert,body.cinema #zhud,body.cinema #reticle,body.cinema #notes,body.cinema #bosshud,body.cinema #ringhud,body.cinema #missionhud,body.cinema #objmark,body.cinema #myoke{opacity:0;pointer-events:none}
 #cinecap{font:600 12px var(--mono);letter-spacing:.14em;color:var(--ink);text-transform:uppercase;display:flex;align-items:center;gap:14px;opacity:0;transition:opacity .25s}
 body.cinema #cinecap{opacity:1}#cinecap small{font-size:10px;opacity:.6;letter-spacing:.1em;color:var(--muted)}#cinecap small:before{display:none}
 
@@ -61,7 +61,7 @@ small:before{content:'';display:inline-block;width:16px;height:3px;background:va
 header .row button{padding:7px 9px;font-size:12px;display:inline-flex;align-items:center;gap:6px}
 header .row button.icbtn{padding:7px 8px}
 #physbtn{border-left:2px solid var(--crimson)}
-body.flying #qualbtn,body.flying #rain,body.flying #snow{display:none}
+body.flying #rain,body.flying #snow{display:none}
 body.flying #physbtn .plong{display:none}
 #fly{background:var(--crimson);border-color:var(--crimson);color:#fff;font-weight:600}
 #fly:hover{background:var(--crimson-hi);border-color:var(--crimson-hi)}
@@ -213,7 +213,11 @@ body.flying #missionres.show{display:flex}
 #freezehud{top:3vh;border-left:2px solid var(--brass)}
 body.flying #bosshud.show,body.flying #ringhud.show{display:flex}
 body.frozen #freezehud{display:flex}
-body.frozen #fhud,body.frozen #wbar,body.frozen #radar,body.frozen #reticle,body.frozen #falert,body.frozen #zhud,body.frozen #tip,body.frozen #bosshud,body.frozen #ringhud,body.frozen #missionhud,body.frozen #objmark{opacity:0;pointer-events:none}
+body.frozen #fhud,body.frozen #wbar,body.frozen #radar,body.frozen #reticle,body.frozen #falert,body.frozen #zhud,body.frozen #tip,body.frozen #bosshud,body.frozen #ringhud,body.frozen #missionhud,body.frozen #objmark,body.frozen #myoke{opacity:0;pointer-events:none}
+#myoke{display:none;position:fixed;inset:0;pointer-events:none;z-index:3}
+#myoke line{stroke:rgba(242,237,228,.34);stroke-width:1;stroke-dasharray:3 3}
+#myoke circle.mc{fill:none;stroke:rgba(242,237,228,.35);stroke-width:1}
+#myoke circle.mp{fill:rgba(255,196,83,.7);stroke:white;stroke-width:1.4}
 
 #gbar{display:none;position:absolute;bottom:10.5vh;left:50%;transform:translateX(-50%)}
 body.walking #gbar{display:flex}body.flying #gbar{display:none}
@@ -330,6 +334,7 @@ body.flying #falert.show{display:block}
 
 <div id="ui">
  <div id="reticle"></div>
+ <svg id="myoke" width="100%" height="100%"><circle id="myRange" cx="50%" cy="50%" r="0" fill="none" stroke="#fffdce" stroke-opacity=".24" stroke-dasharray="3 9"/><circle class="mc" id="myC" cx="50%" cy="50%" r="4"/><line id="myL" x1="50%" y1="50%" x2="50%" y2="50%"/><circle class="mp" id="myP" cx="50%" cy="50%" r="11"/></svg>
  <div id="lockbox"><span id="locktxt">KİLİT</span></div>
  <div id="lock2" class="mlock"></div><div id="lock3" class="mlock"></div><div id="lock4" class="mlock"></div>
  <div id="enemymark"><span>AVCI</span></div>
@@ -361,7 +366,7 @@ body.flying #falert.show{display:block}
   <div class="row">
    <button id="hangarbtn" title="Hangar ve Görevler">Hangar</button>
    <button id="physbtn" title="Yerçekimi, Zaman ve Hortum">Fizik<span class="plong"> &amp; Hortum</span></button>
-   <button id="qualbtn" title="Bitki ve Çim Detayı">Ultra</button>
+   <button id="qualbtn" title="Grafik kalitesi">Dengeli</button>
    <button id="rain" class="icbtn" title="Yağmur [N]" aria-label="Yağmur"><svg class="ico" viewBox="0 0 16 16"><path d="M8 2.2C6 5.2 4 7.4 4 9.7a4 4 0 0 0 8 0C12 7.4 10 5.2 8 2.2z"/></svg></button>
    <button id="snow" class="icbtn" title="ODTÜ Kışı [I]" aria-label="Kar"><svg class="ico" viewBox="0 0 16 16"><path d="M8 1.8v12.4M2.6 4.9l10.8 6.2M13.4 4.9L2.6 11.1M6.3 3.1L8 4.8l1.7-1.7M6.3 12.9L8 11.2l1.7 1.7"/></svg></button>
    <button id="light" class="icbtn" title="Gündüz / Akşam" aria-label="Gündüz / Akşam"><svg class="ico" viewBox="0 0 16 16"><path d="M12.6 10.2A5.2 5.2 0 1 1 5.8 3.4a4.2 4.2 0 0 0 6.8 6.8z"/></svg></button>
@@ -389,10 +394,10 @@ body.flying #falert.show{display:block}
  <footer>
   <div class="row"><button id="walk">Yürüyüş</button><button id="fly">Uçuşa geç</button></div>
   <nav id="views"><button>Genel</button><button>Ana giriş</button><button>Avlu</button><button>P1 Amfi</button><button>E. İnönü</button><button>Alle</button><button>Kütüphane</button><button>660m Kampüs</button></nav>
-  <nav id="fbar"><button id="fcraft">Avcı</button><button id="fcam">Takip</button><button id="fwing">Filo</button><button id="fopt">Optik</button><button id="fpack">Parkur</button><button id="ffreeze" title="Fotoğraf modu">Foto</button><button id="fcine" class="on">Sinema</button><button id="faa" class="on">AA</button><button id="fsmoke">Duman</button><button id="fsound">Ses</button><button id="freset" title="Yeniden başlat">↺</button><button id="fground">Pist</button><button id="frepair">Onar</button></nav>
+  <nav id="fbar"><button id="fcraft">Avcı</button><button id="fmouse" class="on" title="Fare kontrolünü aç veya kapat (F2)">Fare açık</button><button id="fcam">Takip</button><button id="fwing">Filo</button><button id="fopt">Optik</button><button id="fpack">Parkur</button><button id="ffreeze" title="Fotoğraf modu">Foto</button><button id="fcine" class="on">Sinema</button><button id="faa" class="on">AA</button><button id="fsmoke">Duman</button><button id="fsound">Ses</button><button id="freset" title="Yeniden başlat">↺</button><button id="fground">Pist</button><button id="frepair">Onar</button></nav>
   <button id="orbit">Otomatik tur</button>
   <button id="fpause">Duraklat</button>
  </footer>
- <div id="notes">Mimari yorum &nbsp; · &nbsp; <a href="https://www.openstreetmap.org/copyright" target="_blank">© OpenStreetMap katkıcıları</a></div>
+ <div id="notes"><span id="fps" style="font-variant-numeric:tabular-nums"></span> &nbsp; · &nbsp; Mimari yorum &nbsp; · &nbsp; <a href="https://www.openstreetmap.org/copyright" target="_blank">© OpenStreetMap katkıcıları</a></div>
 </div>
 <script>

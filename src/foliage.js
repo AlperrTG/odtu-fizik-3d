@@ -462,6 +462,7 @@ export function createFoliageSystem({
  }
 
  // --- 6. BUILD LUSH ODTÜ BROADLEAF TREE (~3,000+ individual 3D leaves per hero tree!) ---
+ const crowns=[]
  function buildBroadleaf(x, z, scale, tier){
   const gy = level(x, z)
   treeSpots.push([x, gy, z, scale])
@@ -483,6 +484,7 @@ export function createFoliageSystem({
   addBranch(decidWood, pRoot, pFlare, rBase * 1.58, rBase, 2, tier === 0 ? 6 : 4, 0.04, 0.48, 0.76)
   addBranch(decidWood, pFlare, pFork, rBase, rBase * 0.72, tier === 0 ? 3 : 2, tier === 0 ? 6 : 4, 0.10, 0.76, 0.90)
 
+  crowns.push([x,gy,z,scale,h,0])
   const crownR = (3.8 + rand() * 1.1) * scale
   const cx = pFork.x, cy = gy + h * 0.66, cz = pFork.z
   const boughs = tier === 0 ? 5 : tier === 1 ? 4 : 3
@@ -545,6 +547,7 @@ export function createFoliageSystem({
   const gy = level(x, z)
   treeSpots.push([x, gy, z, scale])
   const h = (isBlackPine ? 12.2 : 11.8 + rand() * 3.2) * scale
+  crowns.push([x,gy,z,scale,h,1])
   const rBase = (0.36 + rand() * 0.08) * scale
   const pal = isBlackPine ? PINE_PALETTE : CEDAR_PALETTE
 
@@ -603,6 +606,7 @@ export function createFoliageSystem({
  // --- 8. MEDITERRANEAN CYPRESS ---
  function buildCypress(x, z, scale, tier){
   const gy = level(x, z), h = (9.0 + rand() * 2.5) * scale
+  crowns.push([x,gy,z,scale,h,2])
   addBranch(pineWood, new V(x, gy - 0.1, z), new V(x, gy + h * 0.88, z), 0.22 * scale, 0.05 * scale, 2, 4, 0.02, 0.48, 0.84)
   const arr = tier === 0 ? heroNeedles : midNeedles, cnt = tier === 0 ? 210 : 68
   for (let i = 0; i < cnt; i++){
@@ -794,7 +798,11 @@ export function createFoliageSystem({
   gTries++
   const sel = rand()
   let gx, gz
-  if (sel < 0.24){
+  if (sel < 0.035){
+   gx=63+rand()*48; gz=-28+rand()*63
+   if(!isOpenLawn(gx,gz) || Math.hypot(gx-84.7,gz+1.7)<2.65)continue
+   if(Math.abs(gz-6.74-(gx-74.14)*(gx<74.14?.3155:.5957))<.58)continue
+  } else if (sel < 0.24){
    // Ultra-dense velvety 3D lawn right inside Fizik courtyard (Avlu) & entrance flank!
    gx = -44 + rand() * 26
    gz = 25 + rand() * 16
@@ -816,9 +824,9 @@ export function createFoliageSystem({
   const dFromC = Math.hypot(gx + 32, gz - 18)
   const scH = (0.72 + rand() * 0.78) * (dFromC > 75 ? 1.35 : 1.0)
   const scW = (0.95 + rand() * 0.72) * (dFromC > 75 ? 1.55 : 1.0)
-  _c.setHex(colHex)
+  _c.setHex(isOpenLawn(gx,gz)?0x567b2d:colHex)
   const br = 0.80 + rand() * 0.36
-  pushInst(grassTufts, gx, gy - 0.025, gz, (rand() - 0.5) * 0.14, rand() * tau, (rand() - 0.5) * 0.14, scW, scH, scW, _c.r * br, _c.g * br, _c.b * br)
+  pushInst(grassTufts, gx, gy - 0.025, gz, (rand() - 0.5) * 0.14, rand() * tau, (rand() - 0.5) * 0.14, scW, isOpenLawn(gx,gz)?0.62:scH, scW, _c.r * br, _c.g * br, _c.b * br)
   if (flowers.length / 12 < 1100 && dFromC < 72 && rand() < 0.032){
    const fc = rand() < 0.62 ? 0xfff8e6 : rand() < 0.88 ? 0xffdc4d : 0xe8d0ff
    pushInst(flowers, gx, gy + 0.01, gz, (rand() - 0.5) * 0.2, rand() * tau, (rand() - 0.5) * 0.2, 0.8 + rand() * 0.55, 0.8 + rand() * 0.55, 0.8 + rand() * 0.55, fc)
@@ -829,13 +837,37 @@ export function createFoliageSystem({
  buildWoodMesh(pineWood, matPineBark, true)
  buildWoodMesh(decidWood, matDecidBark, true)
 
- function buildInst(geo, mat, flat, castShadow = true, receiveShadow = true){
-  const count = flat.length / 12
-  if (count === 0) return null
+ // Fixed cells give Three.js independent frustum bounds. Within each cell a
+ // stable shuffle keeps lower density levels evenly distributed across trees.
+ const tiles=[]
+ let quality=1
+ function buildInst(geo,mat,flat,castShadow=true,receiveShadow=true){
+  const count=flat.length/12
+  const cells=new Map()
+  const groundDetail=mat===matGrass||mat===matFallen,shrub=mat===matShrub
+  const size=groundDetail?18:shrub?28:52
+  for(let i=0;i<count;i++){
+   const x=Math.floor(flat[i*12]/size),z=Math.floor(flat[i*12+2]/size),key=x*4096+z
+   let cell=cells.get(key)
+   if(!cell){cell={x:(x+.5)*size,z:(z+.5)*size,indices:[]};cells.set(key,cell)}
+   cell.indices.push(i)
+  }
+  for(const {x,z,indices} of cells.values()){
+   for(let i=indices.length-1;i>0;i--){
+    const j=Math.floor(rand()*(i+1)),v=indices[i];indices[i]=indices[j];indices[j]=v
+   }
+   const mesh=makeCell(geo,mat,flat,indices,castShadow,receiveShadow)
+   mesh.computeBoundingSphere();mesh.boundingSphere.radius+=1.5
+   tiles.push({mesh,x,z,n:indices.length,size,groundDetail,shrub})
+  }
+  return {count}
+ }
+ function makeCell(geo,mat,flat,indices,castShadow,receiveShadow){
+  const count=indices.length
   const mesh = new T.InstancedMesh(geo, mat, count)
   const m = new M4(), pos = new V(), q = new Q(), e = new E(), sc = new V(), col = new C()
   for (let i = 0; i < count; i++){
-   const o = i * 12
+   const o = indices[i] * 12
    pos.set(flat[o], flat[o + 1], flat[o + 2])
    e.set(flat[o + 3], flat[o + 4], flat[o + 5], 'YXZ')
    q.setFromEuler(e)
@@ -875,14 +907,39 @@ export function createFoliageSystem({
  const mFlow  = buildInst(geoFlower,     matGrass,  flowers,     false, true)
 
  const maxCounts = [mHeroL, mMidL, mFarL, mHeroN, mMidN, mFarN, mShrub, mGrass].map(m => m ? m.count : 0)
- function setQuality(q){
-  if (mGrass) mGrass.count = Math.floor(maxCounts[7] * (q === 0 ? 1.0 : q === 1 ? 0.45 : 0.0))
-  if (mFarL)  mFarL.count  = Math.floor(maxCounts[2] * (q === 0 ? 1.0 : q === 1 ? 0.72 : 0.42))
-  if (mFarN)  mFarN.count  = Math.floor(maxCounts[5] * (q === 0 ? 1.0 : q === 1 ? 0.72 : 0.42))
-  if (mFlow)  mFlow.visible = q < 2
- }
-
- function update(dt, sunDir, snowOn, tornOn, tornPos, windStr = 1.0){
+ // Small solid crowns keep the forest continuous when fine leaves are culled.
+ const proxies=new T.InstancedMesh(new T.IcosahedronGeometry(1,0),new T.MeshLambertMaterial(),crowns.length*3)
+ const transform=new T.Object3D()
+ let total=0
+ crowns.forEach(([x,y,z,s,h,type],i)=>{
+  for(let j=0;j<3;j++){
+   let a=i*1.73+j*2.094
+   let radius=type===2?.68*s:type===1?(2.7-j*.57)*s:2.55*s
+   transform.position.set(x+(type?0:1.28*s*Math.cos(a)),y+h*(type?.45+j*.18:.62+.05*j),z+(type?0:1.28*s*Math.sin(a)))
+   transform.scale.set(radius,type?h*.2:2.7*s,radius)
+   transform.rotation.y=a;transform.updateMatrix()
+   proxies.setMatrixAt(total,transform.matrix)
+   proxies.setColorAt(total++,new C(type?0x264936:0x547231).multiplyScalar(.75+j*.12))
+  }
+ })
+ proxies.castShadow=true;proxies.receiveShadow=true;scene.add(proxies)
+ const last=new V(1e4,1e4,1e4)
+ function setQuality(q){quality=q;last.x=1e4}
+ function update(dt, sunDir, snowOn, tornOn, tornPos, windStr = 1.0,eye){
+  if(eye&&last.distanceToSquared(eye)>4){
+   last.copy(eye)
+   const reach=[148,92,58][quality]
+   for(const t of tiles){
+    const d=Math.max(0,Math.hypot(eye.x-t.x,eye.z-t.z,eye.y-t.mesh.boundingSphere.center.y)-.65*t.size)
+    const far=t.groundDetail?[46,28,0][quality]:t.shrub?reach*.68:reach
+    let density=t.groundDetail?[1,.42,0][quality]:[1,.7,.36][quality]
+    if(d>=far)density=0
+    else if(d>far*.64)density*=.17
+    else if(d>far*.30)density*=.46
+    t.mesh.count=Math.round(t.n*density)
+    t.mesh.visible=t.mesh.count>0
+   }
+  }
   uFol.uTime.value += dt
   if (sunDir) uFol.uSunDir.value.copy(sunDir).normalize()
   uFol.uSnow.value += ((snowOn ? 1 : 0) - uFol.uSnow.value) * Math.min(1, dt * 4)

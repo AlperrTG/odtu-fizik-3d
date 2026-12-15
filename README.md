@@ -101,7 +101,7 @@ Hangar ekranı **Görevler** ve **Uçak & Modifiye** olmak üzere iki sekmeden o
 
 | Tuş | İşlev |
 |---|---|
-| `W / S` · `A / D` · `Q / E` | Uçuş (Yunuslama, Yatış, Dümen) / Yürüyüş & Cip sürüşü |
+| `Fare` · `W / S` · `A / D` · `Q / E` | Uçuş yönlendirme (Sağ tık sürükle: kamera, Tekerlek: gaz, `Fare` düğmesiyle aç/kapat) / Yürüyüş & Cip |
 | `Shift / F` | Gaz artır-azalt (Helikopterde yüksel / alçal) |
 | `Boşluk / Sol Tık` | Ateş et / Bomba bırak / Cipte Drift |
 | `1 – 9`, `0` · `Tab` | 10 farklı mühimmat seç |

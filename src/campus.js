@@ -273,7 +273,6 @@ export function buildCampusEnvironment({
  function inTartanPlaza(x, z, pad = 0){
   return (x > 44 - pad && x < 72 + pad && z > -158 - pad && z < -74 + pad)
    || (x > 45 - pad && x < 63 + pad && z > -48 - pad && z < 22 + pad)
-   || (x > 63 - pad && x < 114 + pad && z > -6.5 - pad && z < 3.5 + pad)
    || (x > 17.5 - pad && x < 45 + pad && z > -10 - pad && z < 8 + pad)
  }
  function inFizikInt(x, z){
@@ -347,6 +346,80 @@ export function buildCampusEnvironment({
  }
 
  // --- 4. BUILD ALL 39 REAL OSM BUILDINGS WITH ARCHITECTURAL RELIEF & ROOFTOP DETAILS ---
+ // MM local grid follows the surveyed long wing. Only the square end bay rises to 39 m.
+ function modelMM(poly, baseY, wingH){
+  const angle = -Math.atan2(18.7,19.71), c=Math.cos(angle), s=Math.sin(angle)
+  const b=local(51.65,265.37,angle)
+  const u=-8.6,v=-1.24,W=17.52,D=18.78
+  const frame=0xacaea6, ivory=0xdedfd5
+  b(u,25.8,v,W,26.4,D,'cast',0xf1ede2)
+  b(u,39.06,v,W+.18,.12,D+.18,'paint',0x85847b)
+  b(u,39.16,v,W-.65,.11,D-.65,'cap')
+  // Continuous vertical ribs, pale spandrels and recessed two-light windows.
+  for(let side=0; side<4; side++){
+   const a=angle+side*pi/2, span=side%2?D:W, r=(side%2?W:D)/2
+   const face=local(51.65+c*u+s*v+Math.sin(a)*r,265.37-s*u+c*v+Math.cos(a)*r,a)
+   const bays=side%2?10:9
+   for(let i=0;i<=bays;i++){
+    const x=span*(i/bays-.5)
+    face(x,19.85,.26,.29,38.3,.68,'cast')
+    if(i<bays)face(x+span/(2*bays),19.65,.115,.065,35.3,.09,'paint',frame)
+   }
+   for(let j=0;j<10;j++){
+    const y=2.6+j*3.51
+    face(0,y,.02,span,1.94,.16,'glass',[0x384852,0x516067,0x405359][(j+side)%3])
+    face(0,y+.54,.13,span,.068,.08,'paint',frame)
+    face(0,y-.99,.16,span,.09,.33,'paint',0x757971)
+    if(j<9)face(0,y+1.75,.06,span,1.48,.26,'paint',ivory)
+    if(j%3!==0){
+     const x=span*(((j*7+side*3)%bays+.5)/bays-.5)
+     face(x,y-.81,.47,.85,.54,.46,'paint',0xcac8bc)
+     face(x-.1,y-.81,.71,.49,.38,.04,'paint',0x53585a)
+    }
+   }
+  }
+  // The wings share a roof slab but follow the irregular outline at ground level.
+  for(let i=0;i<poly.length-1;i++){
+   const [x,z]=poly[i], [ex,ez]=poly[i+1], L=Math.hypot(ex-x,ez-z)
+   const f=local((x+ex)/2,(z+ez)/2,Math.atan2(z-ez,ex-x))
+   if(i<3)continue
+   f(0,wingH+.23,0,L+.12,.46,.29,'cast')
+   f(0,wingH+.49,0,L+.16,.08,.35,'paint',0x82827a)
+   if(L<6)continue
+   const n=Math.max(2,Math.round(L/4))
+   f(0,4.72,0,L-.56,8.56,.18,'glass',0x34464e)
+   f(0,10.94,0,L-.68,1.88,.16,'glass',0x76858a)
+   for(let j=0;j<=n;j++){
+    const t=L*(j/n-.5)
+    f(t,6.45,0,.42,12.9,.89,'cast')
+    if(j<n)for(let k=1;k<=2;k++)f(t+k*L/(3*n),4.72,0,.084,8.56,.29,'paint',frame)
+   }
+   for(const h of [2.6,4.32,6.05,7.78])f(0,h,0,L-.45,.082,.27,'paint',frame)
+   f(0,7.25,0,L-.5,.9,.21,'paint',ivory)
+  }
+  // Upturned concrete entrance canopy, curved in section.
+  const section=new T.Shape()
+  section.moveTo(0,3.16); section.lineTo(2.6,3.16)
+  section.quadraticCurveTo(3.94,3.16,4.38,5.48)
+  section.lineTo(4.02,5.48); section.quadraticCurveTo(3.63,3.51,2.58,3.51)
+  section.lineTo(0,3.51); section.closePath()
+  const shell=new T.ExtrudeGeometry(section,{depth:5.6,bevelEnabled:false,curveSegments:10})
+  shell.rotateY(-pi/2);shell.translate(7.1,0,0);shell.rotateY(angle)
+  const hood=obj(shell,mats.castSolid,51.65,baseY,265.37)
+  hood.name='MM • giriş saçağı'
+  for(const x of [1.66,6.94])b(x,1.5,.86,.33,3.4,1.85,'cast')
+  for(const x of [3.1,4.3,5.5])b(x,1.28,.26,.095,2.56,.17,'paint',ivory)
+  const cv=document.createElement('canvas');cv.width=1024;cv.height=208
+  const ctx=cv.getContext('2d');ctx.fillStyle='#cec4ae';ctx.fillRect(0,0,1024,208)
+  ctx.fillStyle='#3c3934';ctx.textAlign='center';ctx.font='bold 54px sans-serif'
+  ctx.fillText('MÜHENDİSLİK MERKEZ',512,65);ctx.fillText('BİNASI',512,124)
+  ctx.font='32px sans-serif';ctx.fillText('ENGINEERING BUILDING',512,178)
+  const label=new T.CanvasTexture(cv);label.colorSpace=T.SRGBColorSpace
+  const sign=obj(new T.PlaneGeometry(4.8,.98),new T.MeshStandardMaterial({map:label}),
+   51.65+4.3*c+4.32*s,baseY+4.95,265.37-4.3*s+4.32*c)
+  sign.rotation.set(.255,angle,0,'YXZ')
+ }
+
  const solarItems = []
  const collapsibleMap = new Map()
  const roofEquipMat = new T.MeshStandardMaterial({ color: 0xa6a59a, roughness: 0.72, metalness: 0.18 })
@@ -395,7 +468,8 @@ export function buildCampusEnvironment({
     bOx = cx; bOz = cz
    }
    // For P Binası keep only the below-grade foundation skirt so its south bridge doorway into P1 Amfi is truly open!
-   const extDepth = P ? depthPad : (h + depthPad)
+   const roofH = isMM ? 12.9 : h
+   const extDepth = P ? depthPad : (roofH + depthPad)
    const geo = new T.ExtrudeGeometry(shape, { depth: extDepth, bevelEnabled: false })
    geo.rotateX(-pi / 2)
    const bCol = P ? 0xb56347 : isMM ? 0xc2beb2 : isLib ? 0xbcb6aa : isRect ? 0xd0cbc0
@@ -408,7 +482,7 @@ export function buildCampusEnvironment({
    if (!isGreen){
     const topGeo = new T.ShapeGeometry(shape); topGeo.rotateX(-pi / 2)
     const tm = new T.Mesh(topGeo, matRoof)
-    tm.position.set(-bOx, bBase + h + 0.05, -bOz)
+    tm.position.set(-bOx, bBase + roofH + 0.05, -bOz)
     tm.castShadow = false; tm.receiveShadow = true; bParent.add(tm)
    }
 
@@ -419,6 +493,7 @@ export function buildCampusEnvironment({
    if (apEntry) airPolys.push(apEntry)
 
    setBase(bBase)
+   if(isMM){ modelMM(p,bBase,roofH); setBase(0); continue }
    // Special landmarks rooftop skylights
    if (name === 'Üçlü Amfi'){
     box(14, h + 0.6, -30, 13.8, 1.2, 13.8, 'cast')
@@ -695,6 +770,8 @@ export function buildCampusEnvironment({
  for (const row of plan){
   const [name, , road, p] = row
   if (!road || p.length < 2) continue
+  // The shortcut across Fizik Çimleri is worn turf, not a raised concrete sidewalk.
+  if(road==='footway' && p.some(([x,z])=>x===74.14 && z===6.74))continue
   const isAsph = ['secondary', 'tertiary', 'primary', 'residential', 'unclassified', 'service'].includes(road)
   const isMajor = ['secondary', 'tertiary', 'primary', 'residential'].includes(road)
   const isSteps = road === 'steps'
@@ -872,7 +949,6 @@ export function buildCampusEnvironment({
 
  // --- 5b. BROAD CEREMONIAL ALLE PLAZAS, PLANTER BEDS, SITTING WALLS & KEMAL KURDAŞ ANITI ---
  const isPlazaSeam = (x, z) => (Math.abs(x - 45) < 0.35 && z > -9.6 && z < 7.6)
-  || (Math.abs(x - 63) < 0.35 && z > -6.1 && z < 3.1)
   || (x > 46.8 && x < 57.6 && (Math.abs(z + 48) < 0.35 || Math.abs(z - 22) < 0.35 || Math.abs(z + 74) < 0.35 || Math.abs(z + 158) < 0.35))
  function addTartanPlaza(x0, z0, x1, z1, yOff = 0.070){
   const st = 1.8
@@ -891,7 +967,6 @@ export function buildCampusEnvironment({
  }
  addTartanPlaza(44, -158, 72, -74, 0.070)  // ODTÜ Kütüphane Forecourt Plaza
  addTartanPlaza(45, -48, 63, 22, 0.070)    // Fizik Çimleri West Alle Terrace
- addTartanPlaza(63, -6.5, 114, 3.5, 0.070) // Atatürk Anıtı / Rektörlük Ceremonial Promenade
  addTartanPlaza(17.5, -10, 45, 8, 0.070)   // Fizik Entrance → Alle Forecourt
 
  const soilMat = new T.MeshStandardMaterial({ color: 0x3f3124, roughness: 0.96 })

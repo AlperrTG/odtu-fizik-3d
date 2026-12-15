@@ -233,6 +233,7 @@ export function createPlaneSim({T,scene,cam,keys,level,airBoxes,airPolys,inside,
  // Flight, Turbo & Cinema Slow-Motion State
  const pos=new V(),prevPos=new V(),vel=new V(),quat=new Q(),angVel=new V()
  const fwd=new V(),right=new V(),up=new V(),tmpV=new V(),tmpV2=new V()
+ const chaseAnchor=new V(),chaseMotion=new V(),chaseOffset=new V(),worldUp=new V(0,1,0)
  const camPos=new V(),camTarget=new V(),pilotPos=new V(-18,0,78),crashPoint=new V()
  let active=false,showcase=false,evening=false,camMode=0,craftIdx=0,liveryIdx=0,smokeColorIdx=0,frozen=false
  const mods={engine:0,armor:0,weapons:0,wings:0}
@@ -271,6 +272,7 @@ export function createPlaneSim({T,scene,cam,keys,level,airBoxes,airPolys,inside,
  let ejected=false,ejectT=0,ejectYaw=0
  const ejectPos=new V(),ejectVel=new V(),freePos=new V(),freeSph=new T.Spherical(18,1.15,0),freeTarget=new V()
  let clockTime=0,lookYaw=0,lookPitch=0,pitchIn=0,rollIn=0,yawIn=0,shake=0,crashAge=0,mouseFire=false
+ let mouseSteer=true,mouseX=0,mouseY=0,mouseSeen=false
  let lastZone='',toastMsg='',toastTimer=0,toastWarn=false,smokeAccum=0,dmgSmokeAccum=0,turboAccum=0,vortexAccum=0
  let gForce=1,machT=0,wasSupersonic=false,dmgRecentT=0
  const touchIn={pitch:0,roll:0,thr:0,fire:false}
@@ -416,8 +418,7 @@ export function createPlaneSim({T,scene,cam,keys,level,airBoxes,airPolys,inside,
   cine.active=false;cine.mode='';cine.proj=null
   // Snap chase camera cleanly back behind plane
   updateBasis()
-  camPos.copy(pos).addScaledVector(fwd,-4.6).addScaledVector(up,1.25)
-  camTarget.copy(pos).addScaledVector(fwd,5)
+  syncChase()
   onStateChange?.()
  }
 
@@ -648,7 +649,7 @@ export function createPlaneSim({T,scene,cam,keys,level,airBoxes,airPolys,inside,
  })
 
  function reset(mode='air'){
-  skipCinema();frozen=false;ejected=false;chuteGrp.visible=false
+  skipCinema();frozen=false;ejected=false;chuteGrp.visible=false;releaseControls();shake=0;shockWaves.length=0
   syncCraftVisuals()
   crashed=false;planeHP=maxHP;turboFuel=100;turboOn=false;stalled=false;outOfBounds=false;paused=false;crashAge=0
   root.visible=active;groundShadow.visible=active
@@ -667,8 +668,7 @@ export function createPlaneSim({T,scene,cam,keys,level,airBoxes,airPolys,inside,
   combat.refillAmmo?.()
   prevPos.copy(pos);root.position.copy(pos);root.quaternion.copy(quat)
   pilotPos.set(-18,level(-18,78)+1.72,78)
-  camPos.copy(pos).addScaledVector(fwd,-4.6).addScaledVector(up,1.25)
-  camTarget.copy(pos).addScaledVector(fwd,5)
+  syncChase()
   onStateChange?.()
  }
 
@@ -682,24 +682,46 @@ export function createPlaneSim({T,scene,cam,keys,level,airBoxes,airPolys,inside,
  }
 
  function setActive(v){
-  if(!v){skipCinema();frozen=false;ejected=false;toastTimer=0;toastMsg='';chuteGrp.visible=false;cockpitGrp.visible=false}
+  if(!v){skipCinema();frozen=false;ejected=false;toastTimer=0;toastMsg='';releaseControls();chuteGrp.visible=false;cockpitGrp.visible=false}
   active=v;root.visible=v&&!crashed;groundShadow.visible=v&&!crashed
   if(v){ensureAudio();audio?.resume();vfx.repairAll();combat.startCampaign(selectedMission);reset('air');cam.fov=60;cam.updateProjectionMatrix()}
   else{cam.fov=56;cam.updateProjectionMatrix();updateAudio()}
   onStateChange?.()
  }
- function cycleCam(){camMode=(camMode+1)%3;lookYaw=0;lookPitch=0;cam.fov=camMode===1?70:60;cam.updateProjectionMatrix();onStateChange?.()}
+ function canSteer(){return active&&mouseSteer&&!paused&&!frozen&&!crashed&&!ejected&&!cine.active}
+ function setMouseInput(nx,ny){if(!canSteer())return;mouseX=clamp(nx,-1,1);mouseY=clamp(ny,-1,1);mouseSeen=true}
+ function clearMouseInput(){mouseX=0;mouseY=0;mouseSeen=false}
+ function toggleMouseSteer(){
+  mouseSteer=!mouseSteer;clearMouseInput()
+  showToast(mouseSteer?'Fare açık · Yönlendirmek için fareyi hareket ettir':'Fare kontrolü kapalı · Yalnızca klavye',false,2.0)
+  onStateChange?.()
+ }
+ function syncChase(){
+  chaseAnchor.copy(pos)
+  camPos.copy(pos).addScaledVector(fwd,-4.35).addScaledVector(up,1.18)
+  camTarget.copy(pos).addScaledVector(fwd,4.2).addScaledVector(up,.22)
+ }
+ function releaseControls(){
+  clearMouseInput()
+  pitchIn=rollIn=yawIn=0
+  mouseFire=false
+  Object.assign(touchIn,{pitch:0,roll:0,thr:0,fire:false})
+ }
+ function cycleCam(){camMode=(camMode+1)%3;if(camMode===0)syncChase();lookYaw=0;lookPitch=0;cam.fov=camMode===1?70:60;cam.updateProjectionMatrix();onStateChange?.()}
  function toggleSmoke(){smokeOn=!smokeOn;onStateChange?.()}
  function toggleSound(){ensureAudio();audio?.resume();soundOn=!soundOn;updateAudio();onStateChange?.()}
- function togglePause(){if(!active)return;paused=!paused;updateAudio();onStateChange?.()}
+ function togglePause(){if(!active)return;paused=!paused;releaseControls();updateAudio();onStateChange?.()}
  function toggleCinema(){cinemaEnabled=!cinemaEnabled;if(!cinemaEnabled)skipCinema();onStateChange?.()}
  function setEvening(v){evening=v;haloL.material.opacity=v?.92:.42;haloR.material.opacity=v?.92:.42;haloS.material.opacity=v?.95:.55}
  function adjustThrottle(delta){
+  if(paused)return
   if(frozen){freeSph.radius=clamp(freeSph.radius*Math.exp(-delta*2.5),2.5,140);return}
   if(crashed)return;throttle=clamp(throttle+delta,0,1)
  }
  function dragLook(dx,dy){
   if(frozen){freeSph.theta-=dx*1.4;freeSph.phi=clamp(freeSph.phi-dy*1.4,.08,pi-.1);return}
+  if(paused)return
+  if(camMode===1&&!crashed&&!cine.active&&!ejected){lookYaw=clamp(lookYaw-dx,-1.65,1.65);lookPitch=clamp(lookPitch-dy,-.75,.95);return}
   if(camMode===0||crashed||cine.active||ejected){lookYaw=clamp(lookYaw-dx,-2.6,2.6);lookPitch=clamp(lookPitch+dy,-.45,.85)}
  }
 
@@ -710,7 +732,7 @@ export function createPlaneSim({T,scene,cam,keys,level,airBoxes,airPolys,inside,
   return {
    active,camMode,craftIdx,craft:CRAFTS[craftIdx],liveryIdx,smokeColorIdx,mods:{...mods},
    wallet,selectedMission,unlocked:{crafts:[...unlocked.crafts],liveries:[...unlocked.liveries],smokes:[...unlocked.smokes],mods:[...unlocked.mods],missions:[...unlocked.missions],completed:[...unlocked.completed]},shopMsg,shopErr,inTornado,frozen,ejected,
-   smokeOn,soundOn,paused,crashed,stalled,onGround,outOfBounds,
+   smokeOn,soundOn,paused,crashed,stalled,onGround,outOfBounds,mouseSteer,
    cinemaEnabled,cineActive:cine.active,cineLabel:cine.label,cineMode:cine.mode,
    speedKmh:crashed&&!ejected?0:Math.round((ejected?ejectVel.length():vel.length())*3.6),
    agl:crashed&&!ejected?0:Math.round(agl),
@@ -733,6 +755,7 @@ export function createPlaneSim({T,scene,cam,keys,level,airBoxes,airPolys,inside,
 
  function update(rawDt,isDragging){
   if(!active){if(!paused)updateVFX(rawDt);return}
+  if(paused)return
   // Freeze-Frame Photo Mode [O]: completely pauses physics & VFX while letting user orbit/fly free cam!
   if(frozen){
    const sp=rawDt*18,a=freeSph.theta
@@ -787,9 +810,20 @@ export function createPlaneSim({T,scene,cam,keys,level,airBoxes,airPolys,inside,
 
   // Plane Flight Physics (safely suspended during Cinema Slow-Mo so you NEVER crash while watching!)
   if(!paused&&!cine.active){
-   const rawPitch=clamp((+(!!keys.KeyS||!!keys.ArrowDown)-+(!!keys.KeyW||!!keys.ArrowUp))+touchIn.pitch,-1,1)
-   const rawRoll=clamp((+(!!keys.KeyA||!!keys.ArrowLeft)-+(!!keys.KeyD||!!keys.ArrowRight))+touchIn.roll,-1,1)
-   const rawYaw=clamp(+(!!keys.KeyQ)-+(!!keys.KeyE),-1,1)
+   const kbPitch=+(!!keys.KeyS||!!keys.ArrowDown)-+(!!keys.KeyW||!!keys.ArrowUp)
+   const kbRoll=+(!!keys.KeyA||!!keys.ArrowLeft)-+(!!keys.KeyD||!!keys.ArrowRight)
+   const kbYaw=+(!!keys.KeyQ)-+(!!keys.KeyE)
+   const dz=.075
+   const mCurve=v=>{const a=Math.abs(v);return a<=dz?0:Math.sign(v)*Math.pow((a-dz)/(1-dz),1.15)}
+   const mx=mouseSteer&&mouseSeen&&!ejected?mCurve(mouseX):0
+   const my=mouseSteer&&mouseSeen&&!ejected?mCurve(mouseY):0
+   const isHeliCtl=craftIdx===2&&!ejected
+   const mPitch=isHeliCtl?my:-my
+   const mRoll=-mx
+   const mYaw=-mx*(isHeliCtl?.85:.42)
+   const rawPitch=clamp((kbPitch!==0?kbPitch:mPitch)+touchIn.pitch,-1,1)
+   const rawRoll=clamp((kbRoll!==0?kbRoll:mRoll)+touchIn.roll,-1,1)
+   const rawYaw=clamp(kbYaw!==0?kbYaw:mYaw,-1,1)
    const thrDelta=(+(!!keys.ShiftLeft||!!keys.ShiftRight||!!keys.Equal)-+(!!keys.KeyF||!!keys.Minus))+touchIn.thr
    const stabilize=!!keys.KeyZ
 
@@ -878,7 +912,17 @@ export function createPlaneSim({T,scene,cam,keys,level,airBoxes,airPolys,inside,
       let targetRollRate=rollIn*2.5*ctrlEff*agi
       let targetYawRate=yawIn*1.35*ctrlEff*agi
       if(up.y>.15)targetYawRate+=right.y*.62*clamp(airEff,.2,1)
-      if(Math.abs(rawRoll)<.05&&up.y>.55&&Math.abs(right.y)<.45)targetRollRate+=-right.y*.55
+      // Mouse positions describe a bounded attitude. Keys still allow full rotation.
+      const assisted=mouseSteer&&mouseSeen&&!ejected&&!stabilize
+      if(assisted&&!kbRoll&&!touchIn.roll){
+       const bank=Math.atan2(right.y,up.y)
+       const err=-mx*.88-bank
+       targetRollRate=clamp(Math.atan2(Math.sin(err),Math.cos(err))*3.6,-2.45,2.45)
+      }else if(Math.abs(rawRoll)<.05&&up.y>.55&&Math.abs(right.y)<.6)targetRollRate+=-right.y*(mouseSteer?1.15:.55)
+      if(assisted&&!kbPitch&&!touchIn.pitch){
+       const tilt=Math.asin(clamp(fwd.y,-1,1))
+       targetPitchRate=clamp((-my*.66-tilt)*3.25,-1.7,1.7)
+      }
       if(stabilize){
        targetRollRate+=-Math.atan2(right.y,up.y)*3.2
        targetPitchRate+=-Math.asin(clamp(fwd.y,-1,1))*2.6
@@ -1094,23 +1138,31 @@ export function createPlaneSim({T,scene,cam,keys,level,airBoxes,airPolys,inside,
    cam.position.copy(camPos);cam.up.set(0,1,0);cam.lookAt(camTarget)
   }else if(camMode===0){
    if(!isDragging){lookYaw=damp(lookYaw,0,4,rawDt);lookPitch=damp(lookPitch,0,4,rawDt)}
+   // Track translation exactly. Smooth only the relative camera boom.
+   chaseMotion.subVectors(pos,chaseAnchor)
+   chaseAnchor.copy(pos)
+   camPos.add(chaseMotion);camTarget.add(chaseMotion)
    const horizUp=tmpV2.set(0,1,0).lerp(up,.28).normalize()
    const desiredPos=tmpV.copy(pos).addScaledVector(fwd,-(turboOn?5.0:4.35)).addScaledVector(horizUp,1.18)
    if(Math.abs(lookYaw)>.001||Math.abs(lookPitch)>.001){
-    const offset=desiredPos.clone().sub(pos);offset.applyAxisAngle(new V(0,1,0),lookYaw);offset.y+=lookPitch*2.8
+    const offset=chaseOffset.subVectors(desiredPos,pos);offset.applyAxisAngle(worldUp,lookYaw);offset.y+=lookPitch*2.8
     desiredPos.copy(pos).add(offset)
    }
    camPos.lerp(desiredPos,1-Math.exp(-8.5*rawDt))
    const cg=level(camPos.x,camPos.z)+.55;if(camPos.y<cg)camPos.y=cg
    const desiredTarget=tmpV2.copy(pos).addScaledVector(fwd,4.2).addScaledVector(up,.22)
-   camTarget.lerp(desiredTarget,1-Math.exp(-11*rawDt))
+   // Orbit around the aircraft instead of looking away at full side angles.
+   desiredTarget.lerp(pos,clamp(Math.abs(lookYaw)*1.15+Math.abs(lookPitch),0,1))
+   camTarget.lerp(desiredTarget,1-Math.exp(-14*rawDt))
    cam.position.copy(camPos);cam.up.set(0,1,0);cam.lookAt(camTarget)
    const targetFov=turboOn?72:60
    if(Math.abs(cam.fov-targetFov)>.08){cam.fov=damp(cam.fov,targetFov,7,rawDt);cam.updateProjectionMatrix()}
   }else if(camMode===1){
    // Inside Interactive 3D Cockpit looking through Holographic HUD glass!
    cam.position.copy(pos).addScaledVector(up,.305).addScaledVector(fwd,.18)
+   if(!isDragging){lookYaw=damp(lookYaw,0,7,rawDt);lookPitch=damp(lookPitch,0,7,rawDt)}
    cam.quaternion.copy(quat)
+   cam.rotateY(lookYaw);cam.rotateX(lookPitch)
    const targetFov=turboOn?80:70
    if(Math.abs(cam.fov-targetFov)>.08){cam.fov=damp(cam.fov,targetFov,7,rawDt);cam.updateProjectionMatrix()}
   }else{
@@ -1130,7 +1182,7 @@ export function createPlaneSim({T,scene,cam,keys,level,airBoxes,airPolys,inside,
  }
 
  return {
-  setActive,isActive:()=>active,reset,repairAll,update,updateVFX,vfx,playAudio,showToast,earnPoints,
+  setActive,isActive:()=>active,isPaused:()=>paused,reset,repairAll,update,updateVFX,vfx,playAudio,showToast,earnPoints,
   setCraft,setLivery,setSmokeColor,setMod,selectMission,setShowcase,updateShowcase,
   cycleCam,cycleCraft,eject,toggleFreeze,toggleSmoke,toggleSound,togglePause,toggleCinema,skipCinema,
   setEvening,adjustThrottle,dragLook,getTelemetry,touchIn,
@@ -1139,7 +1191,9 @@ export function createPlaneSim({T,scene,cam,keys,level,airBoxes,airPolys,inside,
   setWeapon:i=>combat.setWeapon(i),
   nextWeapon:()=>combat.nextWeapon(),
   toggleAA:()=>combat.toggleAA(),
+  needsOrbit:()=>frozen||crashed||!mouseSteer,
   setMouseFire:v=>{mouseFire=v},
+  releaseControls,canSteer,setMouseInput,clearMouseInput,toggleMouseSteer,
   toggleWingman:()=>combat.toggleWingman(),
   fireGroundStinger:(o,d,lk)=>combat.fireGroundStinger(o,d,lk),
   callGroundStrike:pt=>combat.callGroundStrike(pt),

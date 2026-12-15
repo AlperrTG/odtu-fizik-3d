@@ -12,7 +12,7 @@ export function createWorldFX({T,scene,cam,level,mats,groundMat,pineMat,sky,vfx,
  const torchPos=new V(84.7,level(84.7,-1.7),-1.7)
  const torchGrp=new T.Group();torchGrp.position.copy(torchPos)
  // Ribbed brutalist concrete pedestal (exact round/octagonal Şadi Çalık memorial from slide14_1.jpg & OSM polygon!)
- const tBase=new T.Mesh(new T.CylinderGeometry(2.15,2.45,1.25,12),matCast);tBase.position.y=.62;tBase.castShadow=tBase.receiveShadow=true;torchGrp.add(tBase)
+ const tBase=new T.Mesh(new T.CylinderGeometry(2.15,2.51,1.55,12),matCast);tBase.position.y=.47;tBase.castShadow=tBase.receiveShadow=true;torchGrp.add(tBase)
  for(let i=0;i<8;i++){
   const a=i/8*tau,rib=new T.Mesh(new T.BoxGeometry(.68,1.35,.85),matCast)
   rib.position.set(Math.cos(a)*1.95,.68,Math.sin(a)*1.95);rib.rotation.y=-a;rib.castShadow=true;torchGrp.add(rib)
