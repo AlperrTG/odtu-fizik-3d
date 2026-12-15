@@ -135,6 +135,7 @@ export function buildCampusEnvironment({
  const GN = 500, CS = 2.0, OX = -520, OZ = -480
  const occMask = new Uint8Array(GN * GN) // 0=grass, 1=building, 2=road/walkway/parking, 3=water
  const forMask = new Uint8Array(GN * GN) // 1=forest/wood
+ const openMask = new Uint8Array(GN * GN) // 1=open iconic lawn (e.g. Fizik Çimleri — keep trees out of center!)
  const gxOf = x => Math.floor((x - OX) / CS)
  const gzOf = z => Math.floor((z - OZ) / CS)
  function setCell(mask, gx, gz, val){
@@ -192,8 +193,9 @@ export function buildCampusEnvironment({
  markSeg(occMask, -67, -42, -23, -42, 3.0, 2)
  markSeg(occMask, -50, 71, -50, 86, 2.0, 2)
 
- // Mark forest polygons
+ // Mark forest polygons & open iconic lawns (Fizik Çimleri!)
  for (const fp of (osmDetails.forests || [])) markPoly(forMask, fp, 1)
+ for (const lp of (osmDetails.openLawns || [])) markPoly(openMask, lp, 1)
 
  // Helper: check if (x,z) and +/- margin are clear (0=grass, 1=building, 2=road, 3=water)
  function isClear(x, z, margin = 0){
@@ -217,9 +219,34 @@ export function buildCampusEnvironment({
   if (cx < 0 || cx >= GN || cz < 0 || cz >= GN) return false
   return forMask[cz * GN + cx] === 1
  }
+ function isOpenLawn(x, z){
+  const cx = gxOf(x), cz = gzOf(z)
+  if (cx < 0 || cx >= GN || cz < 0 || cz >= GN) return false
+  return openMask[cz * GN + cx] === 1
+ }
 
- // --- 3. MERGED TERRAIN-CONFORMING STRIP BUILDER (for ultra-crisp asphalt, stripes & curbs!) ---
+ // 1f. Iconic Behruz Çinici ODTÜ Alle Tartan/Grid Wash-Beton & Pale Concrete Ribbon Paving (slide14_1.jpg!)
+ const alleQ = mkCtx(512), alleB = mkCtx(512)
+ alleQ.fillStyle = '#c4beb2'; alleQ.fillRect(0, 0, 512, 512)
+ alleB.fillStyle = '#b4b4b4'; alleB.fillRect(0, 0, 512, 512)
+ const bwA = 46
+ alleQ.fillStyle = '#5c5954'; alleQ.fillRect(bwA, bwA, 512 - bwA * 2, 512 - bwA * 2) // warm neutral Ankara charcoal wash-beton!
+ alleB.fillStyle = '#666666'; alleB.fillRect(bwA, bwA, 512 - bwA * 2, 512 - bwA * 2)
+ alleQ.strokeStyle = 'rgba(42,44,46,0.34)'; alleQ.lineWidth = 1.6
+ for (let i = bwA; i <= 512 - bwA; i += 28){
+  alleQ.beginPath(); alleQ.moveTo(i, bwA); alleQ.lineTo(i, 512 - bwA); alleQ.moveTo(bwA, i); alleQ.lineTo(512 - bwA, i); alleQ.stroke()
+ }
+ const alImg = alleQ.getImageData(0, 0, 512, 512), albImg = alleB.getImageData(0, 0, 512, 512)
+ for (let i = 0; i < alImg.data.length; i += 4){
+  const n = (rand() - 0.5) * 28
+  for (let k = 0; k < 3; k++){ alImg.data[i + k] = Math.max(20, Math.min(240, alImg.data[i + k] + n)); albImg.data[i + k] = Math.max(10, Math.min(250, albImg.data[i + k] + n * 1.8)) }
+ }
+ alleQ.putImageData(alImg, 0, 0); alleB.putImageData(albImg, 0, 0)
+ const matAlle = new T.MeshStandardMaterial({ map: mkTex(alleQ, true), bumpMap: mkTex(alleB, false), bumpScale: 0.036, roughness: 0.92, metalness: 0.01, side: T.DoubleSide })
+
+ // --- 3. MERGED TERRAIN-CONFORMING STRIP BUILDER (for ultra-crisp asphalt, Alle tartan, stripes & curbs!) ---
  const aspBuf = { p: [], n: [], uv: [] }
+ const alleBuf = { p: [], n: [], uv: [] }
  const strBuf = { p: [], n: [], uv: [] }
  const curbBuf = { p: [], n: [], uv: [] }
  function pushQuad(buf, a, b, c, d, u0, u1, v0, v1, nx = 0, ny = 1, nz = 0){
@@ -227,32 +254,52 @@ export function buildCampusEnvironment({
   for (let k = 0; k < 6; k++) buf.n.push(nx, ny, nz)
   buf.uv.push(u0, v0, u1, v1, u1, v0, u0, v0, u0, v1, u1, v1)
  }
- function addTerrainStrip(buf, x0, z0, x1, z1, width, yOff, uScale = 0.25, vScale = 0.25, uStart = 0){
+ function inTartanPlaza(x, z, pad = 0){
+  return (x > 44 - pad && x < 72 + pad && z > -158 - pad && z < -74 + pad)
+   || (x > 45 - pad && x < 63 + pad && z > -48 - pad && z < 22 + pad)
+   || (x > 63 - pad && x < 114 + pad && z > -6.5 - pad && z < 3.5 + pad)
+   || (x > 17.5 - pad && x < 45 + pad && z > -10 - pad && z < 8 + pad)
+ }
+ function inFizikInt(x, z){
+  return (x > -57.2 && x < -43.8 && z > -6.8 && z < 41.2)
+   || (x > -50.5 && x < -31.5 && z > -30.5 && z < -11.5)
+   || (x > -44.5 && x < 0.6 && z > -3.4 && z < 3.4)
+   || (x > -10.5 && x < -1.5 && z > 2.8 && z < 9.8)
+ }
+ function addTerrainStrip(buf, x0, z0, x1, z1, width, yOff, uScale = 0.25, vScale = 0.25, uStart = 0, worldUV = false, skipFn = null){
   const L = Math.hypot(x1 - x0, z1 - z0)
   if (L < 0.15) return uStart
-  const segs = Math.max(1, Math.ceil(L / 3.0))
+  const segs = Math.max(1, Math.ceil(L / 2.2))
   const tx = (x1 - x0) / L, tz = (z1 - z0) / L
   const rx = -tz * (width * 0.5), rz = tx * (width * 0.5)
-  let prev = null, prevU = uStart
+  let prev = null, prevU = uStart, prevCx = x0, prevCz = z0
   for (let s = 0; s <= segs; s++){
    const t = s / segs
    const cx = x0 + (x1 - x0) * t, cz = z0 + (z1 - z0) * t
    const lx = cx - rx, lz = cz - rz, rxx = cx + rx, rzz = cz + rz
    const cur = [[lx, level(lx, lz) + yOff, lz], [rxx, level(rxx, rzz) + yOff, rzz]]
    const cu = uStart + t * L * uScale
-   if (prev) pushQuad(buf, prev[0], cur[0], cur[1], prev[1], prevU, cu, 0, width * vScale)
-   prev = cur; prevU = cu
+   if (prev && !(skipFn && skipFn((prevCx + cx) * 0.5, (prevCz + cz) * 0.5))){
+    if (worldUV){
+     const a = prev[0], b = cur[0], c = cur[1], d = prev[1]
+     buf.p.push(a[0], a[1], a[2], c[0], c[1], c[2], b[0], b[1], b[2], a[0], a[1], a[2], d[0], d[1], d[2], c[0], c[1], c[2])
+     for (let k = 0; k < 6; k++) buf.n.push(0, 1, 0)
+     buf.uv.push(a[0] * uScale, a[2] * vScale, c[0] * uScale, c[2] * vScale, b[0] * uScale, b[2] * vScale, a[0] * uScale, a[2] * vScale, d[0] * uScale, d[2] * vScale, c[0] * uScale, c[2] * vScale)
+    } else {
+     pushQuad(buf, prev[0], cur[0], cur[1], prev[1], prevU, cu, 0, width * vScale)
+    }
+   }
+   prev = cur; prevU = cu; prevCx = cx; prevCz = cz
   }
   return prevU
  }
- function addCurb(x0, z0, x1, z1, sideOffset, yBase = 0.04, h = 0.12, w = 0.18){
+ function addCurb(x0, z0, x1, z1, sideOffset, yBase = 0.04, h = 0.12, w = 0.18, skipFn = null){
   const L = Math.hypot(x1 - x0, z1 - z0)
   if (L < 0.35) return
-  const segs = Math.max(1, Math.ceil(L / 4.0))
+  const segs = Math.max(1, Math.ceil(L / 2.5))
   const tx = (x1 - x0) / L, tz = (z1 - z0) / L
   const nx = -tz, nz = tx
-  const s = sideOffset >= 0 ? 1 : -1
-  let prev = null
+  let prev = null, prevCx = x0, prevCz = z0
   for (let i = 0; i <= segs; i++){
    const t = i / segs
    const cx = x0 + (x1 - x0) * t + nx * sideOffset
@@ -264,12 +311,12 @@ export function buildCampusEnvironment({
     it: [inX, gy + h, inZ], ot: [outX, gy + h, outZ],
     ib: [inX, gy - 0.06, inZ], ob: [outX, gy - 0.06, outZ]
    }
-   if (prev){
+   if (prev && !(skipFn && skipFn((prevCx + cx) * 0.5, (prevCz + cz) * 0.5))){
     pushQuad(curbBuf, prev.it, cur.it, cur.ot, prev.ot, 0, 1, 0, 1, 0, 1, 0) // top
     pushQuad(curbBuf, prev.ib, cur.ib, cur.it, prev.it, 0, 1, 0, 1, -nx, 0, -nz) // inner face
     pushQuad(curbBuf, prev.ot, cur.ot, cur.ob, prev.ob, 0, 1, 0, 1, nx, 0, nz) // outer face
    }
-   prev = cur
+   prev = cur; prevCx = cx; prevCz = cz
   }
  }
  function flushBuf(buf, mat, cast = false){
@@ -302,7 +349,7 @@ export function buildCampusEnvironment({
    const isYuva = /yuva|anaokul/i.test(name)
    const isSci = name.includes('Kimya') || name.includes('Matematik') || name.includes('Biyolojik') || name.includes('Beşeri') || name.includes('Yüksek Gerilim') || isCeng
    const isKaf = name.includes('Kafeterya')
-   const h = P ? 9.2 : isMM ? 39 : isRect ? 19 : isLib ? 16 : isGreen ? 5.0 : close ? 12.2
+   const h = P ? 9.2 : isMM ? 39 : isRect ? 19 : isLib ? 13.6 : isGreen ? 5.0 : close ? 12.2
     : lv ? lv * 3.85 : isSci ? 15.8 : isKaf ? 9.8 : name.includes('Amfi') ? 10.6
     : isCafe ? 5.2 : isYuva ? 5.8 : name.includes('Müze') ? 7.4 : 11.4
 
@@ -322,12 +369,14 @@ export function buildCampusEnvironment({
    const depthPad = (bBase - minY) + 5.5
 
    const shape = new T.Shape(p.slice(0, -1).map(([x, z]) => new T.Vector2(x, -z)))
-   const geo = new T.ExtrudeGeometry(shape, { depth: h + depthPad, bevelEnabled: false })
+   // For P Binası keep only the below-grade foundation skirt so its south bridge doorway into P1 Amfi is truly open!
+   const extDepth = P ? depthPad : (h + depthPad)
+   const geo = new T.ExtrudeGeometry(shape, { depth: extDepth, bevelEnabled: false })
    geo.rotateX(-pi / 2)
-   const bCol = P ? 0xb56347 : isMM ? 0xc2beb2 : isLib ? 0xb5afa3 : isRect ? 0xd0cbc0
+   const bCol = P ? 0xb56347 : isMM ? 0xc2beb2 : isLib ? 0xbcb6aa : isRect ? 0xd0cbc0
     : isYuva ? 0xdccbb2 : isCafe ? 0xc4b096 : isSci ? 0xc0b7a8 : close ? 0xb8ad9c : 0xc0bcb0
    const bMesh = obj(geo, isGreen ? mGreenhouse : getWallMat(bCol), 0, bBase - depthPad, 0)
-   bMesh.castShadow = true; bMesh.receiveShadow = true
+   bMesh.castShadow = !P; bMesh.receiveShadow = true
 
    // Textured gravel ballast roof membrane (no flat grey plastic!)
    if (!isGreen){
@@ -361,7 +410,7 @@ export function buildCampusEnvironment({
      if (inside(rx, cz, p)) box(rx, h + 0.1, cz, 0.16, 0.25, gd * 0.75, 'paint', 0xd6dcde)
     }
     if (inside(cx, cz, p)) box(cx, 1.1, cz, gw * 0.5, 1.4, gd * 0.5, 'paint', 0x3b662c)
-   } else if (Math.hypot(cx + 30, cz - 20) < 340){
+   } else if (!isLib && Math.hypot(cx + 30, cz - 20) < 340){
     // Realistic rooftop equipment for ALL buildings (including U/L-shaped like Kimya, Matematik, Biyoloji!)
     const bw = maxX - minX, bd = maxZ - minZ
     const areaApprox = bw * bd
@@ -427,10 +476,19 @@ export function buildCampusEnvironment({
 
     if (P || close){
      if (P){
-      b(0, h / 2, 0, L, h - 0.55, 0.18, 'brick')
-      b(0, h - 1.12, 0, L, 0.98, 0.22, 'glass', 0x3b5458)
+      // Split south wall around x = -34 so the glazed connector bridge walks right into P1 Büyük Amfi!
+      const mxE = (x + X) * 0.5, mzE = (z + Z) * 0.5
+      if (mzE > -10 && mxE > -42 && mxE < -28 && L > 4.5){
+       const cutL = (L - 3.6) * 0.5
+       b(-(1.8 + cutL * 0.5), h / 2, 0, cutL, h - 0.55, 0.24, 'brick')
+       b( (1.8 + cutL * 0.5), h / 2, 0, cutL, h - 0.55, 0.24, 'brick')
+       b(0, h - 1.5, 0, 3.8, 3.0, 0.24, 'brick')
+      } else {
+       b(0, h / 2, 0, L, h - 0.55, 0.24, 'brick')
+      }
+      b(0, h - 1.12, 0, L, 0.98, 0.26, 'glass', 0x3b5458)
       b(0, h - 1.66, 0, L, 0.20, 0.54, 'cast')
-      for (let k = 0.6; k < L; k += 1.5) b(k - L / 2, h - 1.12, 0, 0.08, 1.02, 0.28, 'paint', frame)
+      for (let k = 0.6; k < L; k += 1.5) b(k - L / 2, h - 1.12, 0, 0.08, 1.02, 0.30, 'paint', frame)
      } else if (L > 4.2){
       for (let j = 0; j < 3; j++){
        const fy = 2.25 + 4 * j
@@ -442,6 +500,38 @@ export function buildCampusEnvironment({
         b(k - L / 2 - 1.12, 2 + 4 * j, 0, 0.38, 4.0, 0.90, 'cast')
        }
       }
+     }
+    } else if (isLib && L > 3.2){
+     // BESPOKE BEHRUZ & ALTUĞ ÇİNİCİ ODTÜ MERKEZ KÜTÜPHANESİ (1966–1967) FACADE!
+     const isWestAlle = Math.abs(x - X) < 1.5 && ((x + X) * 0.5) < 76
+     b(0, 1.95, 0, L - 0.5, 3.55, 0.24, 'glass', isWestAlle ? 0x3b4844 : 0x263438)
+     for (let k = 0; k <= L; k += 3.2){
+      b(k - L / 2, 1.95, 0, 0.52, 3.9, 1.15, 'cast', 0xd6d0c4)
+     }
+     for (const ty of [4.0, 7.6, 11.2]){
+      b(0, ty, 0, L + 0.36, 0.44, 1.08, 'cast', 0xdfd9cc)
+      b(0, ty + 0.25, 0, L + 0.42, 0.08, 1.16, 'paint', iron)
+     }
+     for (const fy of [5.8, 9.4, 12.4]){
+      const wh = fy > 11.5 ? 1.85 : 2.95
+      b(0, fy, 0, L - 0.55, wh, 0.22, 'glass', pick([0x22333a, 0x2b3e46, 0x30444c]))
+      b(0, fy - wh * 0.52, 0, L - 0.5, 0.14, 0.52, 'paint', 0x5d615c)
+      for (let k = 1.6; k < L - 0.8; k += 2.4){
+       b(k - L / 2, fy, 0, 0.075, wh + 0.04, 0.30, 'paint', frame)
+      }
+     }
+     if (L > 6){
+      for (let k = 1.6; k < L - 0.8; k += 2.4){
+       b(k - L / 2, 8.8, 0, 0.30, 9.6, 1.28, 'cast', 0xdcd6c9)
+      }
+     }
+     if (L > 10){
+      for (let k = 5; k < L - 3; k += 9.6){
+       b(k - L / 2, h + 0.18, 0, 0.34, 0.24, 1.85, 'cast', 0xc9c3b6)
+      }
+     }
+     if (((z + Z) * 0.5) > -86 && L > 8 && L < 22){
+      b(0, 6.8, 0, 4.4, h - 0.6, 0.28, 'brick')
      }
     } else if (!isGreen && L > 4.5){
      // Authentic terracotta brick end-walls on narrow science wings
@@ -494,13 +584,64 @@ export function buildCampusEnvironment({
   sm.castShadow = true; sm.receiveShadow = true; scene.add(sm)
  }
 
+ // Bespoke ODTÜ Kütüphane Monumental Entrance Portico, Signage & North-Light Sawtooth Roof Skylights!
+ {
+  const libY = level(70, -126)
+  const can = new T.Mesh(new T.BoxGeometry(12.2, 0.68, 20.5), mats.castSolid)
+  can.position.set(66.1, libY + 4.35, -127.0); can.castShadow = true; can.receiveShadow = true; scene.add(can)
+  const canTrim = new T.Mesh(new T.BoxGeometry(12.4, 0.12, 20.7), mAnthracite)
+  canTrim.position.set(66.1, libY + 4.74, -127.0); scene.add(canTrim)
+  for (const cz of [-136.0, -130.0, -124.0, -118.0]){
+   const col = new T.Mesh(new T.CylinderGeometry(0.38, 0.42, 4.35, 14), mats.castSolid)
+   col.position.set(60.8, libY + 2.18, cz); col.castShadow = true; scene.add(col)
+  }
+  for (const cz of [-133, -127, -121]){
+   const gl = new T.Mesh(new T.BoxGeometry(8.5, 0.06, 0.32), new T.MeshBasicMaterial({ color: 0xffecc2 }))
+   gl.position.set(66.2, libY + 3.98, cz); scene.add(gl)
+  }
+  const lq = mkCtx(1024, 192)
+  lq.fillStyle = '#1e2226'; lq.fillRect(0, 0, 1024, 192)
+  lq.fillStyle = '#c81e26'; lq.fillRect(0, 0, 16, 192); lq.fillRect(1008, 0, 16, 192)
+  lq.fillStyle = '#f2eee6'; lq.font = '800 68px -apple-system,Arial'; lq.textAlign = 'center'
+  lq.fillText('KÜTÜPHANE  ·  LIBRARY', 512, 98)
+  lq.fillStyle = '#ffd670'; lq.font = '700 32px ui-monospace,monospace'
+  lq.fillText('ODTÜ  ·  24 / 7  AÇIK  ·  A & B BLOK', 512, 152)
+  const lSign = new T.Mesh(new T.BoxGeometry(0.16, 1.65, 10.6), new T.MeshStandardMaterial({ map: mkTex(lq), roughness: 0.36, metalness: 0.35 }))
+  lSign.position.set(59.95, libY + 5.65, -127.0); scene.add(lSign)
+  for (let st = 0; st < 4; st++){
+   const sm = new T.Mesh(new T.BoxGeometry(0.55, 0.16 * (st + 1), 19.6), mats.castSolid)
+   sm.position.set(58.4 + st * 0.52, libY + 0.08 * (st + 1) - 0.15, -127.0); sm.receiveShadow = true; scene.add(sm)
+  }
+  const lRoofY = level(79.9, -97.6) + 13.65
+  const skyGlass = new T.MeshStandardMaterial({ color: 0x5c8498, roughness: 0.12, metalness: 0.4, envMapIntensity: 1.6 })
+  for (let sz = -168; sz <= -108; sz += 14){
+   const baseM = new T.Mesh(new T.BoxGeometry(14.5, 1.35, 5.2), mats.castSolid)
+   baseM.position.set(86.2, lRoofY + 0.68, sz); baseM.castShadow = true; scene.add(baseM)
+   const glassM = new T.Mesh(new T.BoxGeometry(13.8, 1.1, 0.18), skyGlass)
+   glassM.position.set(86.2, lRoofY + 1.12, sz - 2.62); glassM.rotation.x = -0.25; scene.add(glassM)
+   const hood = new T.Mesh(new T.BoxGeometry(15.0, 0.22, 5.8), mats.castSolid)
+   hood.position.set(86.2, lRoofY + 1.52, sz); hood.rotation.x = 0.22; hood.castShadow = true; scene.add(hood)
+  }
+  const pyr = new T.Mesh(new T.ConeGeometry(7.2, 2.8, 4), skyGlass)
+  pyr.position.set(81.0, lRoofY + 1.4, -63.0); pyr.rotation.y = pi / 4; pyr.castShadow = true; scene.add(pyr)
+  const cy = level(64.8, -91.3)
+  const cpQ = mkCtx(256, 64); cpQ.fillStyle = '#19324a'; cpQ.fillRect(0, 0, 256, 64)
+  cpQ.fillStyle = '#ffe07a'; cpQ.font = '800 24px Arial'; cpQ.textAlign = 'center'; cpQ.fillText('CAMPUS COPYSHOP', 128, 42, 236)
+  const cpS = new T.Mesh(new T.PlaneGeometry(2.5, 0.68), new T.MeshStandardMaterial({ map: mkTex(cpQ), roughness: 0.4 }))
+  cpS.position.set(63.45, cy + 3.52, -91.4); cpS.rotation.y = -pi / 2; scene.add(cpS)
+ }
+
  // --- 5. BUILD ROADS, ALLE, CURBSTONES, CENTERLINES & 60 REAL STAIRCASES ---
  const lampCoords = []
  const lampSet = new Set()
- function tryAddLamp(x, z){
-  if (Math.hypot(x + 30, z - 20) > 185) return
-  if (isClear(x, z, 0.4) === 1) return
-  const key = Math.round(x / 14) + ',' + Math.round(z / 14)
+ const allePlanters = []
+ function tryAddLamp(x, z, grid = 14){
+  if (Math.hypot(x + 20, z - 10) > 265) return
+  if (isClear(x, z, 0.35) === 1) return
+  // Keep Kütüphane entrance canopy overhang & Fizik-Alle pergola clear of lamp poles!
+  if (x > 55 && x < 74 && z > -140 && z < -114) return
+  if (x > 18 && x < 44 && z > -4.8 && z < 2.8) return
+  const key = Math.round(x / grid) + ',' + Math.round(z / grid)
   if (lampSet.has(key)) return
   lampSet.add(key); lampCoords.push([x, z])
  }
@@ -511,11 +652,14 @@ export function buildCampusEnvironment({
   const isAsph = ['secondary', 'tertiary', 'primary', 'residential', 'unclassified', 'service'].includes(road)
   const isMajor = ['secondary', 'tertiary', 'primary', 'residential'].includes(road)
   const isSteps = road === 'steps'
-  const isAlle = name === 'Alle' || road === 'pedestrian'
+  const isAlle = name === 'Alle'
+  const isPed = road === 'pedestrian'
   const rw = road === 'secondary' || road === 'primary' ? 8.2
    : road === 'tertiary' || road === 'residential' || road === 'unclassified' ? 6.6
    : road === 'service' ? 4.4
-   : isAlle ? 5.2
+   : isAlle && isSteps ? 10.2
+   : isAlle ? 9.6
+   : isPed ? 5.8
    : isSteps ? 2.6 : 2.35
 
   let uAcc = 0, distSinceLamp = 0
@@ -524,8 +668,8 @@ export function buildCampusEnvironment({
    const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2
    const L = Math.hypot(x1 - x0, z1 - z0)
    if (L < 0.25) continue
-   // Never lay roads through the Fizik interior corridor!
-   if (mx < 0.8 && mx > -55 && mz > -4.2 && mz < 4.2) continue
+   // Never lay roads/walkways inside Fizik's walkable 5-story interior, P1 Amfi, or Kantin!
+   if (inFizikInt(mx, mz) && inFizikInt(x0, z0) && inFizikInt(x1, z1)) continue
    const distC = Math.hypot(mx + 30, mz - 20)
    if (distC > 340) continue
 
@@ -559,20 +703,42 @@ export function buildCampusEnvironment({
      const sy = y0 + (y1 - y0) * t
      box(sx, sy + 0.06, sz, run + 0.06, 0.16, rw, 'cast', st % 2 ? 0xdad5ca : 0xd0cbc0, ang)
     }
-    // Crisp low concrete side cheek-walls
-    addCurb(x0, z0, x1, z1, -(rw * 0.5 + 0.09), 0.04, 0.22, 0.18)
-    addCurb(x0, z0, x1, z1,  (rw * 0.5 + 0.09), 0.04, 0.22, 0.18)
-   } else {
-    // Interlocking ODTÜ walkway / Alle paving
-    const col = isAlle ? 0xe4dfd4 : 0xdcd7cc
-    box(mx, 0.015 + (j % 3) * 0.004, mz, L + 0.32, 0.09, rw, 'path', col, Math.atan2(z0 - z1, x1 - x0))
-    if (isAlle || distC < 155){
-     addCurb(x0, z0, x1, z1, -(rw * 0.5 + 0.07), 0.015, 0.085, 0.14)
-     addCurb(x0, z0, x1, z1,  (rw * 0.5 + 0.07), 0.015, 0.085, 0.14)
-    }
-    // Distribute ODTÜ meridian globe lamps neatly along Alle & primary walkways
+    // Monumental Alle side cheek-walls with wide concrete caps
+    const skipStepCurb = (x, z) => inTartanPlaza(x, z, -0.3) || inFizikInt(x, z)
+    addCurb(x0, z0, x1, z1, -(rw * 0.5 + 0.14), 0.04, isAlle ? 0.38 : 0.22, isAlle ? 0.34 : 0.18, skipStepCurb)
+    addCurb(x0, z0, x1, z1,  (rw * 0.5 + 0.14), 0.04, isAlle ? 0.38 : 0.22, isAlle ? 0.34 : 0.18, skipStepCurb)
+   } else if (isAlle || isPed){
+    // Iconic Behruz Çinici ODTÜ Alle tartan wash-beton & pale concrete ribbon boulevard!
+    // World-space UVs align seamlessly with the broad tartan plazas; skip sub-quads & curbs inside plazas!
+    const skipP = (x, z) => inTartanPlaza(x, z, 0.35) || inFizikInt(x, z)
+    addTerrainStrip(alleBuf, x0, z0, x1, z1, rw, 0.068, 0.28, 0.28, 0, true, skipP)
+    addCurb(x0, z0, x1, z1, -(rw * 0.5 + 0.12), 0.03, 0.14, 0.24, (x, z) => inTartanPlaza(x, z, 0.5) || inFizikInt(x, z))
+    addCurb(x0, z0, x1, z1,  (rw * 0.5 + 0.12), 0.03, 0.14, 0.24, (x, z) => inTartanPlaza(x, z, 0.5) || inFizikInt(x, z))
     distSinceLamp += L
-    if (distSinceLamp > (isAlle ? 16 : 24) && distC < 175){
+    if (distSinceLamp > 15 && distC < 250){
+     distSinceLamp = 0
+     const tx = (x1 - x0) / L, tz = (z1 - z0) / L
+     tryAddLamp(mx - tz * (rw * 0.5 + 0.85), mz + tx * (rw * 0.5 + 0.85), 11)
+     tryAddLamp(mx + tz * (rw * 0.5 + 0.85), mz - tx * (rw * 0.5 + 0.85), 11)
+    }
+   } else {
+    // Subdivide narrow OSM footways so no sliver pokes across tartan Alle plazas or Fizik's walkable interior!
+    const ns = Math.max(1, Math.ceil(L / 2.8))
+    const ang = Math.atan2(z0 - z1, x1 - x0)
+    const skipF = (x, z) => inTartanPlaza(x, z, 0.55) || inFizikInt(x, z)
+    for (let si = 0; si < ns; si++){
+     const ax = x0 + (x1 - x0) * (si / ns), az = z0 + (z1 - z0) * (si / ns)
+     const bx = x0 + (x1 - x0) * ((si + 1) / ns), bz = z0 + (z1 - z0) * ((si + 1) / ns)
+     const smx = (ax + bx) * 0.5, smz = (az + bz) * 0.5
+     if (skipF(smx, smz)) continue
+     box(smx, 0.015 + (j % 3) * 0.004, smz, L / ns + 0.18, 0.09, rw, 'path', 0xdcd7cc, ang)
+     if (distC < 155){
+      addCurb(ax, az, bx, bz, -(rw * 0.5 + 0.07), 0.015, 0.085, 0.14, skipF)
+      addCurb(ax, az, bx, bz,  (rw * 0.5 + 0.07), 0.015, 0.085, 0.14, skipF)
+     }
+    }
+    distSinceLamp += L
+    if (distSinceLamp > 24 && distC < 175){
      distSinceLamp = 0
      const tx = (x1 - x0) / L, tz = (z1 - z0) / L
      tryAddLamp(mx - tz * (rw * 0.5 + 0.65), mz + tx * (rw * 0.5 + 0.65))
@@ -581,13 +747,13 @@ export function buildCampusEnvironment({
   }
  }
 
- // Also add crisp curbs on the hardcoded Fizik courtyard walkways
+ // Also add crisp curbs on the hardcoded Fizik courtyard walkways (skipping interior spine & corridor!)
  for (const [x0, z0, x1, z1, w] of [
   [-80, -18, -80, 70, 2.7], [-21, -18, -21, 70, 2.7],
   [-80, 32, -20, 32, 2.45], [-80, 58, -20, 58, 2.45], [-80, -4, -20, -4, 2.45]
  ]){
-  addCurb(x0, z0, x1, z1, -(w * 0.5 + 0.07), 0.015, 0.09, 0.14)
-  addCurb(x0, z0, x1, z1,  (w * 0.5 + 0.07), 0.015, 0.09, 0.14)
+  addCurb(x0, z0, x1, z1, -(w * 0.5 + 0.07), 0.015, 0.09, 0.14, inFizikInt)
+  addCurb(x0, z0, x1, z1,  (w * 0.5 + 0.07), 0.015, 0.09, 0.14, inFizikInt)
  }
 
  // --- 6. BUILD 21 REAL OSM PARKING LOTS (Subdivided terrain-conforming asphalt -> ZERO grass poking through!) ---
@@ -658,7 +824,77 @@ export function buildCampusEnvironment({
   for (let i = 1; i < wp.length; i++) addCurb(wp[i - 1][0], wp[i - 1][1], wp[i][0], wp[i][1], 0, 0.02, 0.34, 0.38)
  }
 
+ // --- 5b. BROAD CEREMONIAL ALLE PLAZAS, PLANTER BEDS, SITTING WALLS & KEMAL KURDAŞ ANITI ---
+ const isPlazaSeam = (x, z) => (Math.abs(x - 45) < 0.35 && z > -9.6 && z < 7.6)
+  || (Math.abs(x - 63) < 0.35 && z > -6.1 && z < 3.1)
+  || (x > 46.8 && x < 57.6 && (Math.abs(z + 48) < 0.35 || Math.abs(z - 22) < 0.35 || Math.abs(z + 74) < 0.35 || Math.abs(z + 158) < 0.35))
+ function addTartanPlaza(x0, z0, x1, z1, yOff = 0.070){
+  const st = 1.8
+  for (let gx = x0; gx < x1; gx += st) for (let gz = z0; gz < z1; gz += st){
+   const nx = Math.min(x1, gx + st), nz = Math.min(z1, gz + st)
+   const mx = (gx + nx) * 0.5, mz = (gz + nz) * 0.5
+   if (isClear(mx, mz, 0.2) === 1) continue
+   pushQuad(alleBuf,
+    [gx, level(gx, gz) + yOff, gz], [nx, level(nx, gz) + yOff, gz],
+    [nx, level(nx, nz) + yOff, nz], [gx, level(gx, nz) + yOff, nz],
+    gx * 0.28, nx * 0.28, gz * 0.28, nz * 0.28)
+  }
+  markRect(occMask, x0, z0, x1, z1, 2)
+  addCurb(x0, z0, x1, z0, 0, 0.04, 0.12, 0.20, isPlazaSeam); addCurb(x1, z0, x1, z1, 0, 0.04, 0.12, 0.20, isPlazaSeam)
+  addCurb(x1, z1, x0, z1, 0, 0.04, 0.12, 0.20, isPlazaSeam); addCurb(x0, z1, x0, z0, 0, 0.04, 0.12, 0.20, isPlazaSeam)
+ }
+ addTartanPlaza(44, -158, 72, -74, 0.070)  // ODTÜ Kütüphane Forecourt Plaza
+ addTartanPlaza(45, -48, 63, 22, 0.070)    // Fizik Çimleri West Alle Terrace
+ addTartanPlaza(63, -6.5, 114, 3.5, 0.070) // Atatürk Anıtı / Rektörlük Ceremonial Promenade
+ addTartanPlaza(17.5, -10, 45, 8, 0.070)   // Fizik Entrance → Alle Forecourt
+
+ const soilMat = new T.MeshStandardMaterial({ color: 0x3f3124, roughness: 0.96 })
+ for (const [px, pz, pw, pd] of [
+  [54.5, -148, 2.2, 4.8], [54.5, -110, 2.2, 4.8], [54.5, -88, 2.2, 4.4],
+  [45.8, -138, 2.0, 4.2], [45.8, -116, 2.0, 4.2], [45.8, -96, 2.0, 4.2],
+  [58.5, -36, 2.2, 4.6], [58.5, -18, 2.2, 4.6], [58.5, 10, 2.2, 4.6],
+  [45.2, -32, 2.0, 4.2], [45.2, 12, 2.0, 4.2], [32.0, -7.8, 4.6, 2.0], [32.0, 6.2, 4.6, 2.0]
+ ]){
+  const gy = level(px, pz)
+  const boxM = new T.Mesh(new T.BoxGeometry(pw, 0.62, pd), mats.castSolid)
+  boxM.position.set(px, gy + 0.31, pz); boxM.castShadow = true; boxM.receiveShadow = true; scene.add(boxM)
+  const cap = new T.Mesh(new T.BoxGeometry(pw + 0.14, 0.08, pd + 0.14), mCurb)
+  cap.position.set(px, gy + 0.65, pz); cap.castShadow = true; scene.add(cap)
+  const sl = new T.Mesh(new T.BoxGeometry(pw - 0.28, 0.06, pd - 0.28), soilMat)
+  sl.position.set(px, gy + 0.62, pz); scene.add(sl)
+  allePlanters.push([px, gy + 0.64, pz, Math.min(pw, pd) * 0.42])
+  const bx = pw < pd ? px - pw * 0.5 - 0.55 : px
+  const bz = pw < pd ? pz : pz - pd * 0.5 - 0.55
+  setBase(gy); bench(bx, bz, pw < pd ? pi / 2 : 0); setBase(0)
+ }
+ // Clean Behruz Çinici concrete pergola canopy linking Fizik Entrance Forecourt to Alle (x: 20..42, z: -1)
+ {
+  const py = level(31, -1)
+  const beamL = new T.Mesh(new T.BoxGeometry(22, 0.34, 0.42), mats.castSolid); beamL.position.set(31, py + 3.85, -3.1); beamL.castShadow = true; scene.add(beamL)
+  const beamR = beamL.clone(); beamR.position.z = 1.1; scene.add(beamR)
+  for (let lx = 20.5; lx <= 41.5; lx += 0.95){
+   const rib = new T.Mesh(new T.BoxGeometry(0.16, 0.24, 4.8), mats.castSolid)
+   rib.position.set(lx, py + 4.10, -1.0); rib.castShadow = true; scene.add(rib)
+  }
+  for (const cx of [21, 28, 35, 41]) for (const cz of [-3.0, 1.0]){
+   const col = new T.Mesh(new T.BoxGeometry(0.36, 3.85, 0.36), mats.castSolid)
+   col.position.set(cx, py + 1.92, cz); col.castShadow = true; scene.add(col)
+  }
+ }
+ // Kemal Kurdaş Anıtı (exact OSM (58.3, 32.0) angled concrete memorial wall!)
+ {
+  const ky = level(58.3, 32.0)
+  const kw = new T.Mesh(new T.BoxGeometry(7.6, 2.2, 0.72), mats.castSolid)
+  kw.position.set(58.3, ky + 1.1, 32.0); kw.rotation.y = -0.17; kw.castShadow = true; scene.add(kw)
+  const kq = mkCtx(512, 128); kq.fillStyle = '#25292c'; kq.fillRect(0, 0, 512, 128)
+  kq.fillStyle = '#f2e8cc'; kq.font = '800 32px Georgia,serif'; kq.textAlign = 'center'; kq.fillText('KEMAL KURDAŞ', 256, 56)
+  kq.font = '600 20px Arial'; kq.fillStyle = '#d4b468'; kq.fillText('1920 – 2011  ·  ODTÜ Rektörü', 256, 94)
+  const kp = new T.Mesh(new T.PlaneGeometry(3.8, 0.95), new T.MeshStandardMaterial({ map: mkTex(kq), roughness: 0.4 }))
+  kp.position.set(58.2, ky + 1.15, 31.6); kp.rotation.y = pi - 0.17; scene.add(kp)
+ }
+
  flushBuf(aspBuf, matAsphalt, false)
+ flushBuf(alleBuf, matAlle, false)
  flushBuf(strBuf, mStripe, false)
  flushBuf(curbBuf, mCurb, true)
 
@@ -715,6 +951,20 @@ export function buildCampusEnvironment({
   } else if (kind === 'clock'){
    const tw = new T.Mesh(new T.BoxGeometry(0.75, 4.4, 0.75), mAnthracite); tw.position.set(x, gy + 2.2, z); tw.castShadow = true; scene.add(tw)
    const face = new T.Mesh(new T.CylinderGeometry(0.52, 0.52, 0.82, 16), new T.MeshBasicMaterial({ color: 0xfff8e4 })); face.position.set(x, gy + 4.1, z); face.rotation.x = pi / 2; scene.add(face)
+  } else if (kind === 'bust'){
+   const g = new T.Group(); g.position.set(x, gy, z)
+   const ped = new T.Mesh(new T.CylinderGeometry(0.32, 0.42, 1.38, 8), mats.castSolid); ped.position.y = 0.69; ped.castShadow = true; g.add(ped)
+   const cap = new T.Mesh(new T.BoxGeometry(0.68, 0.08, 0.68), mCurb); cap.position.y = 1.40; g.add(cap)
+   const mBrz = new T.MeshStandardMaterial({ color: 0x3b352c, roughness: 0.36, metalness: 0.68 })
+   const sh = new T.Mesh(new T.BoxGeometry(0.46, 0.28, 0.24), mBrz); sh.position.y = 1.58; sh.castShadow = true; g.add(sh)
+   const hd = new T.Mesh(new T.SphereGeometry(0.145, 12, 10), mBrz); hd.position.y = 1.84; hd.scale.set(0.88, 1.12, 0.96); hd.castShadow = true; g.add(hd)
+   if (label){
+    const bq = mkCtx(256, 64); bq.fillStyle = '#bfa04e'; bq.fillRect(0, 0, 256, 64)
+    bq.fillStyle = '#1b1508'; bq.font = '800 18px Georgia,serif'; bq.textAlign = 'center'; bq.fillText(label.toUpperCase(), 128, 40, 236)
+    const bp = new T.Mesh(new T.PlaneGeometry(0.50, 0.14), new T.MeshStandardMaterial({ map: mkTex(bq), roughness: 0.3, metalness: 0.72 }))
+    bp.position.set(0, 1.16, 0.35); g.add(bp)
+   }
+   scene.add(g)
   } else if (kind === 'artwork' || kind === 'monument' || kind === 'memorial'){
    const ped = new T.Mesh(new T.BoxGeometry(1.4, 0.85, 1.4), mats.castSolid); ped.position.set(x, gy + 0.42, z); ped.castShadow = true; scene.add(ped)
    const sc = new T.Mesh(new T.OctahedronGeometry(0.62, 0), new T.MeshStandardMaterial({ color: 0x6b5744, roughness: 0.42, metalness: 0.55 })); sc.position.set(x, gy + 1.48, z); sc.castShadow = true; scene.add(sc)
@@ -744,11 +994,13 @@ export function buildCampusEnvironment({
  }
 
  // Also render subtle dark circular concrete tree-grates around entrance lamps/benches? Kept clean!
- const origAsphCol = matAsphalt.color.clone(), origRoofCol = matRoof.color.clone()
+ const origAsphCol = matAsphalt.color.clone(), origRoofCol = matRoof.color.clone(), origAlleCol = matAlle.color.clone()
  function setWeather(rainOn, snowOn){
   matAsphalt.roughness = rainOn ? 0.16 : 0.88
   matAsphalt.metalness = rainOn ? 0.36 : 0.03
   matAsphalt.color.copy(snowOn ? new C(0xcbd6e2) : origAsphCol)
+  matAlle.roughness = rainOn ? 0.22 : 0.92
+  matAlle.color.copy(snowOn ? new C(0xdce6f0) : origAlleCol)
   matRoof.color.copy(snowOn ? new C(0xe6eef6) : origRoofCol)
  }
  function update(dt, evening){
@@ -756,5 +1008,5 @@ export function buildCampusEnvironment({
   lampGlowMat.color.setHex(evening ? 0xffd27a : 0xfff4d8)
  }
 
- return { isClear, isInForest, osmTrees, setWeather, update, lampCount: lampCoords.length }
+ return { isClear, isInForest, isOpenLawn, osmTrees, allePlanters, setWeather, update, lampCount: lampCoords.length }
 }

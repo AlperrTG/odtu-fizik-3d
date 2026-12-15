@@ -5,8 +5,8 @@
 // custom GLSL wind sway, tornado swirl, backlit subsurface translucency, and snow cover.
 
 export function createFoliageSystem({
- T, scene, level, isClear, isInForest,
- hedges = [], osmTrees = [], treeSpots = [],
+ T, scene, level, isClear, isInForest, isOpenLawn = () => false,
+ hedges = [], osmTrees = [], allePlanters = [], treeSpots = [],
  onPineMat
 }){
  const V = T.Vector3, C = T.Color, Q = T.Quaternion, E = T.Euler, M4 = T.Matrix4
@@ -633,7 +633,7 @@ export function createFoliageSystem({
  const allHedges = [
   ...hedges,
   [[-12.5, -5.2], [-1.5, -5.2]],
-  [[-12.5, 5.2], [-1.5, 5.2]],
+  [[-24.0, 5.2], [-11.5, 5.2]],
   [[-26, 6.2], [-42, 6.2]],
   [[-26, 29.8], [-42, 29.8]],
   [[-26, 36.2], [-42, 36.2]],
@@ -680,6 +680,10 @@ export function createFoliageSystem({
  // --- 10. LUSH CAMPUS & ODTÜ ORMANI TREE PLACEMENT (~920 trees, zero road/building clipping!) ---
  const placed = []
  function canPlaceTree(x, z, minDist, allowNearPath = false){
+  if (isOpenLawn(x, z)) return false // keep Fizik Çimleri lush open lawn!
+  // Keep P1 Amfi glazed bridge & Alle pergola clear of trunks
+  if (x > -39 && x < -29 && z > -9 && z < -2) return false
+  if (x > 18 && x < 44 && z > -5 && z < 3) return false
   const maskVal = isClear(x, z, allowNearPath ? 0.4 : 1.1)
   if (maskVal === 1 || maskVal === 3) return false
   if (maskVal === 2 && !allowNearPath) return false
@@ -700,8 +704,8 @@ export function createFoliageSystem({
   [-29, 8.2, 1.06, false], [-72, 3, 1.18, true], [8, 14, 1.14, false],
   [22, -16, 1.18, true], [-4, -15, 1.12, false], [-63, 35, 1.04, false],
   [-36, 65, 1.16, false], [-91, 28, 1.26, false], [32, 16, 1.22, true],
-  [-48, -37, 1.10, false], [28, 49, 1.20, false], [-17, -7.8, 1.05, false],
-  [-18, 9.3, 1.02, false], [-33, -8.5, 1.08, false], [-66, -34, 1.20, false],
+  [-48, -37, 1.10, false], [28, 49, 1.20, false], [-17, -9.2, 1.02, false],
+  [-18, 9.6, 1.02, false], [-33, -9.5, 1.08, false], [-66, -34, 1.20, false],
   [-79, -18, 1.18, false], [-12, 34, 1.08, true], [4, 58, 1.16, false]
  ]
  for (const [tx, tz, sc, bp] of heroCedars){
@@ -713,7 +717,7 @@ export function createFoliageSystem({
   [-12, 22, 1.14], [-13, 46, 1.18], [-14, 61, 1.16], [-7, 74, 1.22],
   [-30, 72, 1.14], [-37, 82, 1.18], [-70, 80, 1.16], [-82, 61, 1.22],
   [-87, 50, 1.14], [-88, -8, 1.18], [-66, -2, 1.08], [-32, 27.5, 0.94],
-  [-32, 37.8, 0.92], [-70, 35, 1.04], [-6, -9.5, 1.12], [6, -10.5, 1.14],
+  [-32, 37.8, 0.92], [-70, 35, 1.04], [-6, -10.6, 1.08], [6, -10.5, 1.14],
   [9.5, 9.2, 1.02], [25, 10, 1.16], [30, -4, 1.14], [2, 20, 1.12],
   [1, 46, 1.16], [-3, 58, 1.12], [-19, -32, 1.14], [-45, 79, 1.20],
   [-58, 83, 1.18], [-27, 55.5, 0.96], [-70, 55.5, 1.02], [18, 57, 1.20],
@@ -777,6 +781,11 @@ export function createFoliageSystem({
  addShrub(1.6, -4.8, 0.76, 0.86, 115)
  addShrub(10.8, 4.9, 0.72, 0.82, 105)
  addShrub(8.2, 4.6, 0.80, 0.96, 165, 1.85 + 0.58) // inside iconic circular concrete planter!
+ // Fill every raised Behruz Çinici Alle & Kütüphane concrete planter bed with lush individual-leaf shrubs!
+ for (const [px, py, pz, pr] of allePlanters){
+  addShrub(px, pz, pr * 0.92, 0.78, 95, py)
+  if (px > 42 && pz < 0){ addShrub(px, pz - 1.25, pr * 0.78, 0.68, 70, py); addShrub(px, pz + 1.25, pr * 0.78, 0.68, 70, py) }
+ }
 
  // --- 11. 42,000 9-BLADE 3D GRASS TUFTS (= 378,000 INDIVIDUAL CURVING 3D GRASS BLADES!) ---
  const TUFT_TARGET = 42000

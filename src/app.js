@@ -193,9 +193,11 @@ function box(x,y,z,w,h,d,k='paint',col=0xffffff,a=0){
 function bake(){for(let [k,b] of Object.entries(groups)){let g=new T.BufferGeometry();for(let [name,v,size] of [['position',b.p,3],['normal',b.n,3],['color',b.c,3],['uv',b.uv,2]])g.setAttribute(name,new T.Float32BufferAttribute(v,size));let o=new T.Mesh(g,mats[k]);o.castShadow=o.receiveShadow=true;scene.add(o);delete groups[k]}}
 function obj(g,m,x,y,z){let o=new T.Mesh(g,m);o.position.set(x,y,z);o.receiveShadow=o.castShadow=true;scene.add(o);return o}
 let iron=0x424843,frame=0x999b90,stone=0xe4dfd3
+const mCurtainGlass=new T.MeshStandardMaterial({color:0x3f5d63,roughness:.12,metalness:.26,transparent:true,opacity:.30,envMapIntensity:1.35})
 function local(x,z,a){let s=Math.sin(a),c=Math.cos(a);return (u,y,v,w,h,d,k,col)=>box(x+u*c+v*s,y,z-u*s+v*c,w,h,d,k,col,a)}
-function facade(x,z,a,L,N,style='bay',base=0){
- let b=local(x,z,a),H=4*N,count=Math.round(L/2.45),step=L/count,fin=.49
+function facade(x,z,a,L,N,style='bay',base=0,opts={}){
+ const {seeThrough=false,cutSpine=false}=opts
+ let b=local(x,z,a),H=4*N,count=Math.round(L/2.45),step=L/count,fin=.49,sa=Math.sin(a),ca=Math.cos(a)
  if(style=='end'){
  b(0,H/2+base,-.02,L-.18,H,.24,'brick')
  for(let j of [-1,1])b(j*(L/2-.43),H/2+base,.18,.86,H,.7,'cast')
@@ -203,31 +205,52 @@ function facade(x,z,a,L,N,style='bay',base=0){
  }else{
  for(let i=0;i<count;i++){
  let U=-L/2+(i+.5)*step
- b(U,H/2+base,.27,fin,H,.77,'cast',pick([0xffffff,0xf4f0e6,0xe8e6df]))
+ let fx=x+U*ca,fz=z-U*sa
+ if(cutSpine&&Math.abs(fx-(-50.45))<6.2)continue
+ const atDoorFin=seeThrough&&Math.abs(fx-(-44.15))<.9&&Math.abs(fz)<2.6
+ if(atDoorFin)b(U,6+(H-6)/2+base,.27,fin,H-6,.77,'cast',0xf4f0e6)
+ else b(U,H/2+base,.27,fin,H,.77,'cast',pick([0xffffff,0xf4f0e6,0xe8e6df]))
  if(i==count-1)continue
  let u=U+step/2,w=step-fin+.025
+ let wx=x+u*ca,wz=z-u*sa
+ if(cutSpine&&Math.abs(wx-(-50.45))<6.2)continue
  for(let j=0;j<N;j++){
  let y=base+j*4
+ if(seeThrough&&Math.abs(wx-(-44.15))<.9&&Math.abs(wz)<3.0&&j<=1)continue // Open Entrance Gallery -> Main Atrium doorway!
  b(u,y+.7,.04,w,1.4,.2,style=='red'?'brick':'cast',0xebe8e1)
  b(u,y+1.38,.18,w,.105,.35,'paint',0x707169)
- b(u,y+2.63,.096,w,2.42,.095,'glass',pick([0x38484b,0x304048,0x536369,0x293a42,0x617174]))
+ if(seeThrough){
+  const gm=new T.Mesh(new T.BoxGeometry(w,2.42,.06),mCurtainGlass)
+  gm.position.set(wx+.096*sa,y+2.63,wz+.096*ca);gm.rotation.y=a;scene.add(gm)
+ }else{
+  b(u,y+2.63,.096,w,2.42,.095,'glass',pick([0x38484b,0x304048,0x536369,0x293a42,0x617174]))
+ }
  for(let k of [-1,0,1])b(u+k*(w/2-.035),y+2.63,.175,.057,2.48,.1,'paint',frame)
  for(let k of [1.47,3.07,3.84])b(u,y+k,.175,w,.06,.105,'paint',frame)
- if(rand()<.43)b(u,y+3.67,.15,w-.1,.32,.012,'paint',pick([0xbdb5a2,0x938e80,0xa8a596]))
+ if(!seeThrough&&rand()<.43)b(u,y+3.67,.15,w-.1,.32,.012,'paint',pick([0xbdb5a2,0x938e80,0xa8a596]))
  b(u,y+3.93,.09,w,.17,.32,'cast')
  }
  }
  }
- b(0,base+H+.29,.24,L+.22,.61,.89,'cast')
- b(0,base+H+.62,.24,L+.32,.095,.99,'paint',0x686b67)
- b(0,base+.17,.24,L,.34,.49,'cast',0xb7b5ae)
+ if(!cutSpine){
+  b(0,base+H+.29,.24,L+.22,.61,.89,'cast')
+  b(0,base+H+.62,.24,L+.32,.095,.99,'paint',0x686b67)
+  b(0,base+.17,.24,L,.34,.49,'cast',0xb7b5ae)
+ }
 }
-function wing(x,z,w,d,n,red=false,label='Fizik Bölümü'){
- let h=n*4;colliders.push([x-w/2-.6,z-d/2-.6,x+w/2+.6,z+d/2+.6]);airBoxes.push([x-w/2-.3,z-d/2-.3,x+w/2+.3,z+d/2+.3,h+.6,-10,label])
- box(x,h/2-.15,z,w,h+.3,d,'cast')
+function wing(x,z,w,d,n,red=false,label='Fizik Bölümü',splitSpine=false){
+ let h=n*4;airBoxes.push([x-w/2-.3,z-d/2-.3,x+w/2+.3,z+d/2+.3,h+.6,-10,label])
+ if(splitSpine){
+  // Keep central spine (x: -56.6..-44.2) completely hollow & walkable on all 5 floors!
+  box(-66.125,h/2-.15,z,19.05,h+.3,d,'cast');colliders.push([-76.2,z-d/2-.4,-56.5,z+d/2+.4])
+  box(-34.625,h/2-.15,z,19.15,h+.3,d,'cast');colliders.push([-44.3,z-d/2-.4,-24.5,z+d/2+.4])
+ }else{
+  colliders.push([x-w/2-.6,z-d/2-.6,x+w/2+.6,z+d/2+.6])
+  box(x,h/2-.15,z,w,h+.3,d,'cast')
+ }
  box(x,h+.1,z,w,.21,d,'cap')
  for(let side of [-1,1]){
- facade(x,z+side*d/2,side>0?0:pi,w,n,red?'red':'bay')
+ facade(x,z+side*d/2,side>0?0:pi,w,n,red?'red':'bay',0,{cutSpine:splitSpine})
  facade(x+side*w/2,z,side*pi/2,d,n,'end')
  }
  for(let i=-1;i<2;i++){
@@ -235,13 +258,15 @@ function wing(x,z,w,d,n,red=false,label='Fizik Bölümü'){
  for(let j=0;j<6;j++)box(X,h+.29+j*.094,z-.2,1.8,.04,.06,'paint',iron)
  }
 }
-wing(-50.4,46.95,51.4,11.9,5,false,'Fizik Güney Kanadı')
-wing(-50.35,18.5,50.6,12.6,5,true,'Fizik Kuzey Kanadı')
-box(-50.5,9.91,29.2,12.7,20.22,71.7,'cast')
-colliders.push([-57,-7,-43.6,65]);airBoxes.push([-56.9,-6.8,-44.1,65,20.6,-10,'Fizik Ana Gövde'])
+wing(-50.4,46.95,51.4,11.9,5,false,'Fizik Güney Kanadı',false)
+wing(-50.35,18.5,50.6,12.6,5,true,'Fizik Kuzey Kanadı',true)
+// Hollow 5-story walkable Central Spine (z: -6..40.5) + solid foundation skirt & far south core (z: 40.5..65)
+box(-50.5,-1.1,29.2,12.7,2.2,71.7,'cast')
+box(-50.5,10.0,52.8,12.7,20.0,24.5,'cast')
+airBoxes.push([-56.9,-6.8,-44.1,65,20.6,-10,'Fizik Ana Gövde'])
 for(let s of [-1,1]){
  let x=-50.5+s*6.35
- for(let [z,L] of [[32.8,16],[3,18], [58.9,11.9]])facade(x,z,s*pi/2,L,5,'red')
+ for(let [z,L] of [[32.8,16],[3,18], [58.9,11.9]])facade(x,z,s*pi/2,L,5,'red',0,{seeThrough:z<45})
 }
 box(-50.5,20.2,29,12.8,.49,71.7,'cap')
 function tower(z,s){
@@ -289,21 +314,24 @@ base=1.85;function plaque(){
  let o=obj(new T.PlaneGeometry(2.08,1.40),new T.MeshStandardMaterial({map:tex(q),roughness:.44,metalness:.32}),.198,3.8,-1.59);o.rotation.y=pi/2
 }
 plaque()
-// Annex wing beside entrance + Full Walkable Architectural Interior (Foyer, P1 Amfi & Optics Lab, Study Lounge & Elevator Core!)
-box(-5.9,1.12,6.3,8.6,6.32,6.7,'cast')
+// Hollow Bizim Kantin (Fizik Kantini, exact OSM (-5.1, 6.0)) annex + Multi-Floor Walkable Interior!
+box(-5.9,-1.05,6.3,8.6,2.0,6.7,'cast') // foundation below floor
+box(-5.9,4.24,6.3,8.8,.50,6.9,'cast');box(-5.9,4.55,6.3,8.9,.1,7.0,'cap') // roof
+box(-10.15,2.0,6.3,.18,4.0,6.7,'cast');box(-1.65,2.0,6.3,.18,4.0,6.7,'cast') // east/west outer walls
 const fizikInterior=createFizikInterior({T,scene,mats,colliders,playAudio:s=>planeSim?.playAudio(s),onToast:(m,w,d)=>planeSim?.showToast(m,w,d),onEarnPoints:p=>planeSim?.earnPoints(p)})
-airBoxes.push([-44,-3,.3,3,6.5,-10,'Ana Giriş Koridoru'],[-10.4,3,-1.35,9.9,6.3,-10,'Giriş Ek Binası'],[-.3,-3.2,17.4,3.2,6.4,5.7,'Ana Giriş Saçağı'],[11.1,-10.7,17.4,9.2,6.4,5.7,'Ana Giriş Saçağı'])
-// Real Semi-Transparent Curtain-Wall Glazing along Entrance Wing (daylight streams inside & campus views from inside!)
-const mCurtainGlass=new T.MeshStandardMaterial({color:0x4b6a6e,roughness:.12,metalness:.25,transparent:true,opacity:.32,envMapIntensity:1.35})
+airBoxes.push([-44,-3,.3,3,6.5,-10,'Ana Giriş Koridoru'],[-10.4,3,-1.35,9.9,6.3,-10,'Bizim Kantin (Fizik Kantini)'],[-.3,-3.2,17.4,3.2,6.4,5.7,'Ana Giriş Saçağı'],[11.1,-10.7,17.4,9.2,6.4,5.7,'Ana Giriş Saçağı'])
+// Real Semi-Transparent Curtain-Wall Glazing along Entrance Wing (open doorways at j=9 south -> Kantin, j=8 north -> P1 Amfi bridge!)
 for(let s of [-1,1]){
  let b=local(-22,s*2.95,s>0?0:pi)
  for(let j=0;j<11;j++){
  let u=-20+j*4
+ const openDoor=(s>0&&j===9)||(s<0&&j===8)
+ b(u+1.93,2,.26,.32,4,.47,'cast')
+ if(openDoor)continue
  const gl=new T.Mesh(new T.BoxGeometry(3.85,2.75,.08),mCurtainGlass)
  gl.position.set(-22+(s>0?u:-u),base+2.42,s*2.95);scene.add(gl)
  b(u,2.4,.25,.06,2.8,.07,'paint',frame)
  b(u,3.1,.25,4,.07,.07,'paint',frame)
- b(u+1.93,2,.26,.32,4,.47,'cast')
  b(u,.47,.22,4,.94,.27,'brick')
  }
 }
@@ -443,7 +471,8 @@ groundMat.onBeforeCompile=s=>{
 }
 const groundObj=obj(groundMesh,groundMat,0,0,0);groundObj.castShadow=false
 for(let x of [-80,-21])box(x,.012,26,2.7,.10,88,'path',0xe2ddd2)
-for(let z of [32,58,-4])box(-50,.016,z,62,.10,2.45,'path',0xe0dbd0)
+for(let z of [32,-4]){box(-69,.016,z,24,.10,2.45,'path',0xe0dbd0);box(-31.5,.016,z,25,.10,2.45,'path',0xe0dbd0)}
+box(-50,.016,58,62,.10,2.45,'path',0xe0dbd0)
 box(-51,.02,71,14,.11,5.3,'path',0xe4dfd4)
 box(-45,.01,-42,43,.10,4.8,'path',0xe0dbd0)
 box(-50,.012,78,2.75,.10,13,'path',0xe0dbd0)
@@ -451,8 +480,8 @@ bake()
 const shadeList=[],treeSpots=[],matrix=new T.Object3D()
 let pineMat=null
 const foliage=createFoliageSystem({
- T,scene,level,isClear:campusEnv.isClear,isInForest:campusEnv.isInForest,
- hedges:osmDetails.hedges,osmTrees:campusEnv.osmTrees,
+ T,scene,level,isClear:campusEnv.isClear,isInForest:campusEnv.isInForest,isOpenLawn:campusEnv.isOpenLawn,
+ hedges:osmDetails.hedges,osmTrees:campusEnv.osmTrees,allePlanters:campusEnv.allePlanters,
  treeSpots,onPineMat:m=>{pineMat=m}
 })
 function instances(geo,mat,items,shadow=true){
@@ -461,15 +490,16 @@ function instances(geo,mat,items,shadow=true){
  o.castShadow=o.receiveShadow=shadow;scene.add(o)
 }
 let sh=ctx(128),gr=sh.createRadialGradient(64,64,0,64,64,64);gr.addColorStop(0,'#fff5');gr.addColorStop(1,'#fff0');sh.fillStyle=gr;sh.fillRect(0,0,128,128)
-for(let [a,b,c,d] of colliders){if(a>=-44.5&&c<=1&&b>=-3.5&&d<=3.5)continue;shadeList.push([(a+c)/2,level((a+c)/2,(b+d)/2)+.074,(b+d)/2,c-a+11,d-b+11,1,-pi/2,0,0,0x1d160e])}
+for(let [a,b,c,d] of colliders){if(a>=-57.5&&c<=1&&b>=-31&&d<=41.5)continue;shadeList.push([(a+c)/2,level((a+c)/2,(b+d)/2)+.074,(b+d)/2,c-a+11,d-b+11,1,-pi/2,0,0,0x1d160e])}
 instances(new T.PlaneGeometry(),new T.MeshBasicMaterial({map:tex(sh),transparent:true,depthWrite:false}),shadeList,false)
 const places=[
  [[24,25,84],[-44,7,25]],
  [[5.8,3.58,1.35],[-4,3.59,.5]],
  [[-16,3.3,34],[-46,7.0,32]],
- [[-92,18,-48],[-44,5,-21]],
- [[-15.2,3.62,.35],[-27.5,3.7,.75]],
- [[-29.2,3.62,-.6],[-41.5,3.4,.8]],
+ [[-41.0,3.88,-12.9],[-41.0,1.55,-29.5]],
+ [[-46.2,5.72,22.8],[-51.0,5.2,32.5]],
+ [[49.5,5.2,18.0],[52.0,4.0,-105.0]],
+ [[28.0,15.5,-96.0],[76.0,7.2,-128.0]],
  [[142,102,196],[-20,10,22]]
 ]
 const nav=[...document.querySelectorAll('#views button')],target=new V(),sph=new T.Spherical(),keys={},caster=new T.Raycaster()
@@ -503,7 +533,10 @@ function drawAttitude(pitchAngle,rollAngle){
  q.fillStyle='#ffd466';q.beginPath();q.arc(r,r,2.4,0,tau);q.fill()
 }
 let planeSim,worldFX,extras,physLab,living,inMenu=true
-function walkFloor(x,z){return x>-43.9&&x<17&&Math.abs(z)<3.0?1.85:level(x,z)}
+function walkFloor(x,z,curY=1.85){
+ const fy=fizikInterior.getFloorY(x,z,curY)
+ return fy!==null?fy:level(x,z)
+}
 function applyLight(){
  const ws=worldFX?.getState()
  const rain=!!ws?.rainOn,snow=!!ws?.snowOn
@@ -572,7 +605,7 @@ function sync(){
   $('tip').textContent=t.frozen?'📷 FOTOĞRAF MODU · Sürükle/WASD/Tekerlek ile gez · [O] Devam · [H] Arayüz':t.ejected?'🪂 PARAŞÜT · WASD ile yönlendir · İnişte Yürüyüş moduna geçer!':t.crashed?'R ile yeni uçak  ·  T ile kampüsü onar  ·  Sürükleyip enkazı incele':t.craftIdx===2?'🚁 HELİKOPTER HOVER · Shift Yüksel / F Alçal / WASD Eğil  ·  [U] Araç  ·  [Y] Filo':t.weapon.ccip?'Boşluk / Tık: '+t.weapon.name+' bırak  ·  [9] Kara Delik  ·  [0] İyon  ·  [Y] Filo  ·  [I] Kar':'Boşluk / Tık: '+t.weapon.name+'  ·  1-0 Silah  ·  [Y] Filo  ·  [U] Hangar  ·  [I] Kar  ·  [O] Foto'
  }else{
   document.body.classList.remove('fpv','cinema','frozen')
-  $('tip').textContent=es?.driving?'🚙 ODTÜ 4×4 SÜRÜŞÜ · WASD: Sür · Boşluk: Drift · E: İn':walking?(es?.groundTool===1?'🚀 STINGER · Hedefe bakıp Boşluk / Tık ile güdümlü füze at! · [E] Cip':es?.groundTool===2?'🎯 LAZER İŞARETLEYİCİ · Noktaya nişan alıp Boşluk / Tık ile hava saldırısı çağır!':'WASD ile yürü (Fizik lobisinden Amfi\'ye gir!) · [2] Stinger · [3] Lazer · [E] Cipe Bin'):'Sürükle ve döndür · Çift tıkla · [5] P1 Amfi · [6] Kitaplık · [7] 500m Kampüs · 🎨 Hangar · ⚛ Fizik'
+  $('tip').textContent=es?.driving?'🚙 ODTÜ 4×4 SÜRÜŞÜ · WASD: Sür · Boşluk: Drift · E: İn':walking?(es?.groundTool===1?'🚀 STINGER · Hedefe bakıp Boşluk / Tık ile güdümlü füze at! · [E] Cip':es?.groundTool===2?'🎯 LAZER İŞARETLEYİCİ · Noktaya nişan alıp Boşluk / Tık ile hava saldırısı çağır!':'WASD ile yürü (Fizik lobisi, Kantin, P1 Amfi ve 5 kata çık!) · [2] Stinger · [3] Lazer · [E] Cip'):'Sürükle ve döndür · Çift tıkla · [4] P1 Amfi · [5] E. İnönü · [6] Alle · [7] Kütüphane · [8] Kampüs'
  }
 }
 function setOrbit(t){target.copy(t);sph.setFromVector3(cam.position.clone().sub(target));walking=false;tour=false;sync()}
@@ -580,9 +613,16 @@ function view(i){
  if(flying){flying=false;planeSim.setActive(false);applyLight()}
  let [p,t]=places[i];cam.position.set(...p);if(innerWidth<650&&i!=1)cam.position.lerp(new V(...t),-.38)
  setOrbit(new V(...t));cam.lookAt(target);nav.forEach((b,j)=>b.classList.toggle('on',j==i))
+ floorBtns?.forEach(b=>b.classList.remove('on'))
 }
 nav.forEach((b,i)=>b.onclick=()=>view(i))
-function blocked(x,z){return x>320||x< -340||z>340||z< -320||colliders.some(([a,b,c,d])=>x>a-.21&&x<c+.21&&z>b-.21&&z<d+.21)||footprints.some(p=>inside(x,z,p))}
+function blocked(x,z){
+ if(x>320||x<-340||z>340||z<-320)return true
+ if(colliders.some(([a,b,c,d])=>x>a-.21&&x<c+.21&&z>b-.21&&z<d+.21))return true
+ const inP1=(x>-49.6&&x<-32.4&&z>-29.6&&z<-11.8)||(x>-35.6&&x<-32.4&&z>=-12.2&&z<=-2.9)
+ if(inP1)return false
+ return footprints.some(p=>inside(x,z,p))
+}
 planeSim=createPlaneSim({T,scene,cam,keys,level,airBoxes,airPolys,inside,treeSpots,onStateChange:()=>{sync();syncMenu()},onBlastCars:(pt,sc)=>worldFX?.blastCars(pt,sc),onPullCars:(c,dt)=>worldFX?.pullCars(c,dt),onBlastTopples:(pt,sc)=>extras?.blastTopples(pt,sc),getPhysics:()=>physLab?.phys,onLandWalk:(p,y)=>{
  flying=false;planeSim.setActive(false);applyLight()
  walking=true;tour=false;nav.forEach(b=>b.classList.remove('on'))
@@ -602,6 +642,22 @@ worldFX=createWorldFX({T,scene,cam,level,mats,groundMat,pineMat,sky,vfx:planeSim
 physLab=createPhysicsLab({T,scene,level,vfx:planeSim.vfx,playAudio:planeSim.playAudio,onToast:(m,w,d)=>planeSim.showToast(m,w,d)})
 extras=createExtras({T,scene,cam,level,blocked,vfx:planeSim.vfx,playAudio:planeSim.playAudio,onToast:(m,w,d)=>planeSim.showToast(m,w,d),onCallStrike:pt=>planeSim.callGroundStrike(pt),onFireStinger:(o,d,lk)=>planeSim.fireGroundStinger(o,d,lk),getAirTargets:()=>planeSim.getAirTargets(),getPhysics:()=>physLab.phys})
 living=createLivingCampus({T,scene,level})
+const floorBtns=[...document.querySelectorAll('#floorbar [data-fl]')]
+let walkY=1.85
+function jumpFloor(key){
+ const fv=fizikInterior.FLOOR_VIEWS[key];if(!fv)return
+ if(flying){flying=false;planeSim.setActive(false);applyLight()}
+ cam.position.set(...fv.pos);walkY=fv.floorY
+ if(walking){
+  const dir=new V(...fv.target).sub(cam.position).normalize()
+  yaw=Math.atan2(-dir.x,-dir.z);pitch=Math.asin(clamp(dir.y,-.85,.85))
+ }else{
+  setOrbit(new V(...fv.target));cam.lookAt(target)
+ }
+ nav.forEach(b=>b.classList.remove('on'))
+ floorBtns.forEach(b=>b.classList.toggle('on',b.dataset.fl===key))
+}
+floorBtns.forEach(b=>b.onclick=()=>jumpFloor(b.dataset.fl))
 $('labSlide').onclick=()=>fizikInterior.nextSlide()
 $('labMirror').onclick=()=>fizikInterior.rotateMirror()
 $('labVDG').onclick=()=>fizikInterior.triggerVDG()
@@ -728,7 +784,7 @@ function moveWalk(){
  stop()
  if(walking){setOrbit(cam.getWorldDirection(new V()).multiplyScalar(8).add(cam.position));return}
  if(blocked(cam.position.x,cam.position.z))view(1)
- walking=true;yaw=cam.rotation.y;pitch=clamp(cam.rotation.x,-.18,.34);cam.position.y=1.69+walkFloor(cam.position.x,cam.position.z);sync()
+ walking=true;yaw=cam.rotation.y;pitch=clamp(cam.rotation.x,-.18,.34);walkY=walkFloor(cam.position.x,cam.position.z,cam.position.y-1.69);cam.position.y=1.69+walkY;sync()
 }
 $('walk').onclick=moveWalk
 $('fly').onclick=toggleFly
@@ -815,10 +871,13 @@ onkeydown=e=>{if(e.ctrlKey||e.metaKey||inMenu)return;let k=e.code;if(k=='KeyH'&&
   }
   keys[k]=true;return
  }
- if(!e.repeat&&cam.position.x<-14&&cam.position.x>-28.2&&Math.abs(cam.position.z)<3){
-  if(k=='KeyF'){fizikInterior.nextSlide();return}
-  if(k=='KeyG'){fizikInterior.rotateMirror();return}
-  if(k=='KeyV'){fizikInterior.triggerVDG();return}
+ if(!e.repeat){
+  const cp=cam.position
+  const inP1B=cp.x>-50.5&&cp.x<-31.5&&cp.z>-30.5&&cp.z<-3.0&&cp.y<7.6
+  const inSpB=cp.x>-56.9&&cp.x<-44.0&&cp.z>10&&cp.z<41&&cp.y>=7.0&&cp.y<16.0
+  if(k=='KeyF'&&(inP1B||inSpB)){fizikInterior.nextSlide();return}
+  if(k=='KeyG'&&inSpB&&cp.y<12.0){fizikInterior.rotateMirror();return}
+  if(k=='KeyV'&&inSpB&&cp.y<12.0){fizikInterior.triggerVDG();return}
  }
  if(walking&&!e.repeat){
   if(k=='KeyE'){
@@ -829,7 +888,7 @@ onkeydown=e=>{if(e.ctrlKey||e.metaKey||inMenu)return;let k=e.code;if(k=='KeyH'&&
   if(k=='Space'){if(extras.fireGround(walking)){e.preventDefault();return}}
   if(/^Digit[1-3]$/.test(k)&&!extras.getState().driving){extras.setGroundTool(+k[5]-1);sync();return}
  }
- if(!walking&&/^Digit[1-7]$/.test(k))view(+k[5]-1)
+ if(!walking&&/^Digit[1-8]$/.test(k))view(+k[5]-1)
  if(/^(Key[WASDQE]|Arrow.*|Space)$/.test(k)){stop();e.preventDefault()}keys[k]=true}
 onkeyup=e=>keys[e.code]=false;onblur=()=>{drag=null;for(let k in keys)keys[k]=false}
 document.querySelectorAll('[data-k]').forEach(b=>{b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys[b.dataset.k]=true};b.onpointerup=b.onpointercancel=()=>keys[b.dataset.k]=false})
@@ -982,9 +1041,12 @@ function animate(){
   physLab.update(dt,(c,d)=>worldFX.pullCars(c,d))
   living.update(dt*ts,cam.position,walking,false,evening,null,physLab.phys.tornadoOn,physLab.phys.tornadoPos)
   const labInfo=fizikInterior.update(dt,cam.position,walking)
-  const showLab=labInfo.inLab||(cam.position.x<-14&&cam.position.x>-28.2&&Math.abs(cam.position.z)<3.0)
-  $('labbar').classList.toggle('show',showLab)
-  if(labInfo.inLab)$('tip').textContent=labInfo.hint
+  $('labbar').classList.toggle('show',!!labInfo.inLab)
+  $('labMirror').style.display=labInfo.inOptics?'':'none'
+  $('labVDG').style.display=labInfo.inOptics?'':'none'
+  $('floorbar').classList.toggle('show',!!labInfo.insideBuilding)
+  if(labInfo.activeFloor)floorBtns.forEach(b=>b.classList.toggle('on',b.dataset.fl===labInfo.activeFloor))
+  if(labInfo.hint){$('tip').textContent=labInfo.hint;window._hadLabHint=true}else if(window._hadLabHint){window._hadLabHint=false;sync()}
   const ws=worldFX.getState(),es=extras.getState()
   foliage.update(dt*ts,sun.position,!!ws?.snowOn,physLab.phys.tornadoOn,physLab.phys.tornadoPos,ws?.rainOn?1.9:1.0)
   campusEnv.update(dt*ts,evening)
@@ -1008,7 +1070,7 @@ function animate(){
   if(!es.driving){
    if(tour){phase+=dt*.15;target.set(-46,8,20);sph.set(86,1.18+.1*Math.sin(phase*2),phase)}
    step((key('KeyD','ArrowRight')-key('KeyA','ArrowLeft'))*s,(key('KeyW','ArrowUp')-key('KeyS','ArrowDown'))*s)
-   if(walking){cam.rotation.set(pitch,yaw,0);cam.position.y=1.69+walkFloor(cam.position.x,cam.position.z)}
+   if(walking){walkY=walkFloor(cam.position.x,cam.position.z,walkY);cam.rotation.set(pitch,yaw,0);cam.position.y=1.69+walkY}
    else{
    target.y=clamp(target.y+s*(key('KeyE')-key('KeyQ')),0,60)
    cam.position.setFromSpherical(sph).add(target);cam.position.y=Math.max(.69+level(cam.position.x,cam.position.z),cam.position.y);cam.lookAt(target)

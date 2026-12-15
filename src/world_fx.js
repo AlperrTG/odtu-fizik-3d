@@ -3,64 +3,32 @@ export function createWorldFX({T,scene,cam,level,mats,groundMat,pineMat,sky,vfx,
  const fxGroup=new T.Group()
  scene.add(fxGroup)
 
- // --- 1. REAL ODTÜ LANDMARKS: MEŞALE (TORCH) & BİLİM AĞACI (TREE OF SCIENCE) ---
+ // --- 1. REAL ODTÜ ATATÜRK ANITI / MEŞALE (Şadi Çalık, 1966 — exact OSM location at Fizik Çimleri / Rektörlük!) ---
+ // (Note: Bilim Ağacı & A1 flagpoles were removed from in front of Physics Dept because they belong at the A1 gate!)
  const matCast=mats.castSolid||new T.MeshStandardMaterial({map:mats.cast.map,bumpMap:mats.cast.bumpMap,bumpScale:.04,color:0xd8d2c6,roughness:.85})
  const matDark=new T.MeshStandardMaterial({color:0x24282b,roughness:.75})
- const matPole=new T.MeshStandardMaterial({color:0xc8ced2,roughness:.3,metalness:.75})
  const flameTex=vfx.makeGlowTex('rgba(255,112,24,0.92)','#fff7cc')
 
- // ODTÜ Meşalesi (South Plaza — inspired by slide14_1.jpg)
- const torchPos=new V(-18,level(-18,69),69)
+ const torchPos=new V(84.7,level(84.7,-1.7),-1.7)
  const torchGrp=new T.Group();torchGrp.position.copy(torchPos)
- // Ribbed brutalist concrete pedestal
- const tBase=new T.Mesh(new T.CylinderGeometry(2.3,2.6,1.35,10),matCast);tBase.position.y=.68;tBase.castShadow=tBase.receiveShadow=true;torchGrp.add(tBase)
+ // Ribbed brutalist concrete pedestal (exact round/octagonal Şadi Çalık memorial from slide14_1.jpg & OSM polygon!)
+ const tBase=new T.Mesh(new T.CylinderGeometry(2.15,2.45,1.25,12),matCast);tBase.position.y=.62;tBase.castShadow=tBase.receiveShadow=true;torchGrp.add(tBase)
  for(let i=0;i<8;i++){
-  const a=i/8*tau,rib=new T.Mesh(new T.BoxGeometry(.75,1.45,.95),matCast)
-  rib.position.set(Math.cos(a)*2.1,.72,Math.sin(a)*2.1);rib.rotation.y=-a;rib.castShadow=true;torchGrp.add(rib)
+  const a=i/8*tau,rib=new T.Mesh(new T.BoxGeometry(.68,1.35,.85),matCast)
+  rib.position.set(Math.cos(a)*1.95,.68,Math.sin(a)*1.95);rib.rotation.y=-a;rib.castShadow=true;torchGrp.add(rib)
  }
- const tCap=new T.Mesh(new T.BoxGeometry(2.6,.28,2.6),matCast);tCap.position.y=1.42;tCap.rotation.y=.35;torchGrp.add(tCap)
- const tBowl=new T.Mesh(new T.CylinderGeometry(.55,.38,.32,12),matDark);tBowl.position.y=1.65;torchGrp.add(tBowl)
+ const tCap=new T.Mesh(new T.BoxGeometry(2.4,.26,2.4),matCast);tCap.position.y=1.34;tCap.rotation.y=.35;torchGrp.add(tCap)
+ const tBowl=new T.Mesh(new T.CylinderGeometry(.52,.36,.30,12),matDark);tBowl.position.y=1.56;torchGrp.add(tBowl)
  const torchFlames=[]
  for(let i=0;i<3;i++){
-  const sp=new T.Sprite(new T.SpriteMaterial({map:flameTex,transparent:true,depthWrite:false,blending:T.AdditiveBlending,opacity:.92}))
-  sp.position.set((i-1)*.16,2.35+i*.25,0);const sc=1.45-i*.22;sp.scale.set(sc,sc*1.55,1);torchGrp.add(sp)
+  const sp=new T.Sprite(new T.SpriteMaterial({map:flameTex,transparent:true,depthWrite:false,blending:T.AdditiveBlending,opacity:.88}))
+  sp.position.set((i-1)*.15,2.22+i*.22,0);const sc=1.25-i*.2;sp.scale.set(sc,sc*1.45,1);torchGrp.add(sp)
   torchFlames.push({sp,sc,ph:i*2.1})
  }
- const torchLight=new T.PointLight(0xff8428,12,22,1.6)
- torchLight.position.set(0,2.7,0);torchGrp.add(torchLight)
+ const torchLight=new T.PointLight(0xff8428,10,20,1.6)
+ torchLight.position.set(0,2.5,0);torchGrp.add(torchLight)
  fxGroup.add(torchGrp)
-
- // ODTÜ Bilim Ağacı Monument & Flagpoles (East Plaza — inspired by slide15_0.jpg)
- const sciPos=new V(23,level(23,-4),-4)
- const sciGrp=new T.Group();sciGrp.position.copy(sciPos);sciGrp.rotation.y=-pi/2
- // Long brutalist concrete base wall with plaque
- const plinth=new T.Mesh(new T.BoxGeometry(9.6,1.55,1.35),matCast);plinth.position.y=.78;plinth.castShadow=plinth.receiveShadow=true;sciGrp.add(plinth)
- const pqCan=document.createElement('canvas');pqCan.width=1024;pqCan.height=192
- const pq=pqCan.getContext('2d')
- pq.fillStyle='#aba69a';pq.fillRect(0,0,1024,192)
- pq.beginPath();pq.arc(92,96,52,0,tau);pq.fillStyle='#c91e26';pq.fill()
- pq.beginPath();pq.ellipse(92,96,21,51,0,0,tau);pq.fillStyle='#fff';pq.fill()
- pq.fillStyle='#2a2c2b';pq.font='700 54px -apple-system,Arial';pq.fillText('ORTA DOĞU TEKNİK ÜNİVERSİTESİ',172,88,820)
- pq.font='600 44px -apple-system,Arial';pq.fillText('MIDDLE EAST TECHNICAL UNIVERSITY',172,152,820)
- const pqTex=new T.CanvasTexture(pqCan);pqTex.colorSpace=T.SRGBColorSpace
- const pqMesh=new T.Mesh(new T.PlaneGeometry(8.8,1.35),new T.MeshStandardMaterial({map:pqTex,roughness:.85}))
- pqMesh.position.set(0,.82,.69);sciGrp.add(pqMesh)
- // Sculpted concrete Tree of Science trunk & upward branching arms
- const stem=new T.Mesh(new T.CylinderGeometry(.42,.62,2.4,8),matCast);stem.position.y=2.65;stem.castShadow=true;sciGrp.add(stem)
- for(let [ang,len,h] of [[0,2.6,1.8],[.95,2.2,2.5],[2.1,2.4,1.5],[3.14,2.5,2.2],[4.3,2.1,1.7],[5.3,2.3,2.7]]){
-  const armGrp=new T.Group();armGrp.position.set(0,3.6,0);armGrp.rotation.y=ang
-  const hor=new T.Mesh(new T.BoxGeometry(len,.38,.36),matCast);hor.position.set(len/2,0,0);hor.castShadow=true;armGrp.add(hor)
-  const tip=new T.Mesh(new T.BoxGeometry(.34,h,.34),matCast);tip.position.set(len-.12,h/2,0);tip.castShadow=true;armGrp.add(tip)
-  sciGrp.add(armGrp)
- }
- // Two waving flagpoles beside Bilim Ağacı
  const flags=[]
- for(let [fx,col] of [[5.6,0xd41c24],[7.1,0xf4f4f0]]){
-  const pole=new T.Mesh(new T.CylinderGeometry(.055,.08,9.5,8),matPole);pole.position.set(fx,4.75,0);sciGrp.add(pole)
-  const fl=new T.Mesh(new T.PlaneGeometry(2.1,1.3,6,2),new T.MeshStandardMaterial({color:col,roughness:.7,side:T.DoubleSide}))
-  fl.position.set(fx+1.05,8.7,0);sciGrp.add(fl);flags.push(fl)
- }
- fxGroup.add(sciGrp)
 
  // --- 2. INTERACTIVE DESTRUCTIBLE PARKED CAMPUS CARS (physics launch on nearby explosions!) ---
  const cars=[]

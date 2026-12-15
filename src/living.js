@@ -57,9 +57,10 @@ export function createLivingCampus({T,scene,level}){
  const busLight=new T.SpotLight(0xfff1c4,0,38,.55,.55,1.2)
  busLight.position.set(0,1.2,-4.8);busLight.target.position.set(0,.2,-20);busGrp.add(busLight,busLight.target)
 
- const busPath=[[-82,78],[-82,-48],[-22,-48],[-22,82]]
- const busStops=[0.08,0.58] // Pauses briefly near Fizik south & north stops!
- let busU=.52,busWait=0,lastStopIdx=-1
+ // Real 5. Yol (Mimarlık - Bölümler Yolu) campus road west of Fizik (100% clear of all buildings & walkways!)
+ const busPath=[[-94,160],[-89,68],[-89,-52],[-108,-144],[-114,-144],[-94,-52],[-94,68],[-99,160]]
+ const busStops=[0.16,0.42,0.78] // Pauses briefly near Fizik & Yuva real Ring bus stops!
+ let busU=.10,busWait=0,lastStopIdx=-1
 
  // --- 3. FRIENDLY ODTÜ CAMPUS DOGS (4 animated dogs that wag & greet you in Walk mode!) ---
  const dogs=[]

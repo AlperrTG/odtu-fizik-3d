@@ -35,29 +35,49 @@ Three.js ile sıfırdan hazırlanmış, hiçbir harici sunucu veya kurulum gerek
 
 ![3D Hortum & Fizik Lab](screenshots/tornado.png)
 
-### 4. Tekil 3D Yapraklı Doğa, 660m Hassas Kampüs, Tam İç Mekan & İnteraktif P1 Amfi Labı
+### 4. Tekil 3D Yapraklı Doğa, 660m Hassas Kampüs, İkonik Alle & Kütüphane ve 5 Katlı Fizik İç Mekanı
 - **Tek Tek Modellenmiş 3D Bitki Örtüsü (Koni ve Düz Yaprak Kartı Yok!):**
   - **~1.080+ Gerçek Dallı Ağaç & ODTÜ Ormanı Kuşağı:** Kök kabartmalı ve kıvrımlı dallı iskeletler üzerinde **Toros Sediri, Anadolu Karaçamı, Meşe/Çınar/Ihlamur, İğde, Akdeniz Servisi** ve Ankara erken sonbahar altın-kehribar aksanları. Her ana geniş yapraklı ağaç **~2.600–3.100 adet tekil kıvrımlı/V-katlı 3D yaprak** içerir; sedir ve çamlar yatay katmanlı dallar boyunca **binlerce tekil 3D iğne rozetiyle** kaplıdır.
   - **~378.000 Tekil 3D Çim Sapı & Şimşir Çitler:** 9 saplı 3D çim demetleri, kır çiçekleri, dökülmüş kuru yapraklar ve gerçek OSM `barrier=hedge` şimşir çitleri; GPU üzerinde rüzgârda salınım, **arkadan güneş geçişi (subsurface translucency)**, hortum çekimi ve **ODTÜ Kışı** kar birikimi shader'ı. Üst çubuktaki **`🌿 Ultra / Yüksek / Hızlı`** düğmesiyle tek tıkla detay ayarı.
-- **Gerçek OSM & SRTM Verileriyle 660m Çapında Hassas Kampüs (`[7] 500m Kampüs`):**
+- **Gerçek OSM & SRTM Verileriyle 660m Çapında Hassas Kampüs (`[8] 660m Kampüs`):**
   - **39 Gerçek OSM Binası:** Fizik Bölümü, P Binası, Üçlü Amfi, MM 10 Katlı Kule, ODTÜ Kütüphane, Rektörlük, Kimya, Matematik, Biyoloji + Cam Sera, Kafeterya, Beşeri Bilimler, Bilgisayar Müh., Sosyal Bina ve Let's Coffee — her birinde brüt beton & tuğla dokusu, pencere kayıtları, güneş kırıcı (brise-soleil) kanatlar, parapet duvarları, çakıl membran çatılar, asansör kuleleri, HVAC klimalar, tavan ışıklıkları ve güneş panelleri.
-  - **298 Yol/Yaya Yolu, 60 Gerçek Merdiven, 21 Otopark & Kent Mobilyaları:** Eğime tam oturan aşınmış asfalt yollar, kesikli şerit çizgileri, beyaz park çizgili 21 otopark, yükseltilmiş granit bordür taşları, kilit taşı Alle, 60 basamaklı merdiven, Ankara andezit istinat duvarları, yansımalı gölet, **9 ODTÜ Ring otobüs durağı**, banklar, piknik masaları, bisiklet parkları, saat kulesi, çeşme, heykeller ve kampüs geneline yayılmış **meridyen kafesli ODTÜ küre lambaları**.
+  - **İkonik ODTÜ Alle & Açık Fizik Çimleri (`[6] Alle`):** Dünya koordinatlı tartan wash-beton ve açık beton şeritli 9,6 m genişliğinde Alle bulvarı, 10,2 m teraslı merdivenler, Fizik–Alle pergola örtüsü, yükseltilmiş beton saksılar, banklar, meridyen kafesli ODTÜ küre lambaları, ağaçsız bırakılmış gerçek **Fizik Çimleri**, **11 gerçek OSM bilim insanı büstü** (pirinç isimlikli) ve **Kemal Kurdaş Anıtı**. Bölüm önünden gerçekte A1 kapısında bulunan *Bilim Ağacı* ve bayrak direkleri kaldırıldı; **Atatürk Anıtı (ODTÜ Meşalesi)** Fizik Çimleri doğu kenarındaki gerçek OSM konumuna taşındı.
+  - **Özel ODTÜ Merkez Kütüphanesi (`[7] Kütüphane`):** Behruz & Altuğ Çinici (1966–1967) mimarisine uygun geri çekilmiş zemin cam kolonadı, `KÜTÜPHANE · LIBRARY · 24/7` konsol giriş saçağı, 1,28 m derinliğinde düşey brise-soleil kanatlar, yatay kornişler, çörtenler, kuzey ışıklı testere dişi çatı fenerleri, güney MGSB piramit ışıklığı ve `CAMPUS COPYSHOP` tabelası.
+  - **298 Yol/Yaya Yolu, 60 Gerçek Merdiven, 21 Otopark & Kent Mobilyaları:** Eğime tam oturan aşınmış asfalt yollar, kesikli şerit çizgileri, beyaz park çizgili 21 otopark, yükseltilmiş granit bordür taşları, Ankara andezit istinat duvarları, yansımalı gölet, **9 ODTÜ Ring otobüs durağı**, piknik masaları, bisiklet parkları, saat kulesi ve çeşme.
   - **Gerçekçi Işık & Gölge:** Tekrar izi bırakmayan çok ölçekli doğrusal renk uzaylı Ankara çim/bozkır/toprak arazi shader'ı, 4096×4096 yumuşak güneş gölgeleri, altın ikindi güneşi, akşam kızıllığı ve **ODTÜ Kışı** kar fırtınası.
-- **Yaşayan Kampüs:** 32 animasyonlu kuş (2 sürü), sarı-mavi **ODTÜ Ring Otobüsü** ve kuyruk sallayan **4 kampüs köpeği**.
-- **Baştan Sona Yürünebilir Behruz Çinici Fizik İç Mekanı (44m):**
-  - **Ana Giriş Fuayesi (`[2] Ana giriş`):** Brüt beton kirişler, terrazzo yer karoları, yarı saydam cam cepheler, danışma bankosu, duyuru panosu, pirinç teleskoplu müze vitrini, kahve otomatı ve tekil 3D yapraklı saksı bitkileri.
-  - **İnteraktif P1 Amfisi & Deney Masası (`[5] P1 Amfi`):** **`[F]`** ile 4 fizik dersi kara tahta slaytı, **`[G]`** ile dönen aynalı parlayan 3D **Optik Lazer Deneyi** (hizalayınca **+400 Hangar Puanı!**), **`[V]`** ile 250.000V **Van de Graaff Jeneratörü** ve canlı çalışan duvar saati.
-  - **Kitaplık & Çalışma Salonu (`[6] Kitaplık`):** Farklı boy ve eğimde gerçekçi fizik kitapları, lambalı çalışma masaları, dönen 3D Bohr Atom heykeli, çerçeveli **Feza Gürsey, Erdal İnönü ve Marie Curie** anma posterleri, asansör ve merdiven çekirdeği.
+- **Yaşayan Kampüs:** 32 animasyonlu kuş (2 sürü), 5. Yol güzergâhında dolaşan sarı-mavi **ODTÜ Ring Otobüsü** ve kuyruk sallayan **4 kampüs köpeği**.
+- **Baştan Sona Yürünebilir 5 Katlı ODTÜ Fizik İç Mekanı & `ASANSÖR / KAT` Seçici:**
+  - Bina içine girildiğinde sol kenarda açılan **`ASANSÖR / KAT`** panelinden (`P, Z, K, G, A, 1, 2, 3, 4`) veya merdivenlerden tüm katlara anında geçiş. PBR gül-taupe terrazzo zeminler (pirinç genleşme derzli), kalıp izli brüt beton tavanlar, somon tuğla duvarlar, akustik meşe çıtalar ve mobilya altı yumuşak temas gölgeleri.
+  - **`G` Ana Giriş Fuayesi (`[2] Ana giriş`):** Danışma bankosu, duyuru panosu, müze vitrini, kahve otomatı, çıtalı banklar, yönlendirme tabelaları ve tekil 3D yapraklı saksı bitkileri.
+  - **`K` Bizim Kantin (Fizik Kantini):** Gerçek OSM konumunda; simit/poğaçalı cam vitrin, porselen demlikli pirinç semaver, espresso makinesi, menü kara tahtası, sarkıt lambalar ve yuvarlak bistro masalar.
+  - **`P` P1 Büyük Amfi (`[4] P1 Amfi`):** P Binası içinde camlı köprüyle bağlanan çift kat yüksekliğinde 8 kademeli amfi, akustik çıtalı duvar/tavan, tavan ışıklıkları, **`[F]`** ile değişen 4 ders slaytlı kara tahta, projeksiyon perdesi, kürsü ve canlı duvar saati.
+  - **`A` Split-Level 5 Katlı Atriyum:** Dairesel brüt beton kolonlar, kalıp izli beton duvarlı ikiz asansör çekirdeği, Zemin ve 1. Kata çıkan bölünmüş merdivenler, U-merdiven boşluğu ve çatı ışıklığı.
+  - **`Z` LAB-Z1 (`PHYS 105 / 106`):** 6 epoksi öğrenci deney masası, hava rayları, osiloskoplar ve tabureler.
+  - **`1` Erdal İnönü Çalışma & Okuma Salonu (`[5] E. İnönü`):** Arşiv fotoğraflarına dayalı kehribar sütunlu cam masa ve pirinç plaketi, bordo krom ayaklı koltuklar, yeşil banker lambalı çalışma masaları, kitaplıklar, döküm radyatörler, stor perdeler ve **Feza Gürsey, Erdal İnönü, Cavit Erginsoy** anma posterleri.
+  - **`2` İnteraktif Optik & Modern Fizik Labı (`LAB-21`):** Delikli pnömatik optik masa, prizma, osiloskop, vakum kriyostatı; **`[G]`** ile dönen aynalı 3D lazer deneyi (hizalayınca **+400 Hangar Puanı!**) ve **`[V]`** ile 250.000V **Van de Graaff Jeneratörü**.
+  - **`3` Cavit Erginsoy Seminer Salonu & `4` Astrofizik Galerisi:** Akustik çıtalı seminer salonu (`[F]` tahta slaytı) ve en üst katta dönen **3D Bohr Atom** heykeli ile pirinç ekvatoryal teleskop.
 
 | Fizik Avlusu (Tekil 3D Yaprak & Çim) | Genel Görünüm & Toros Sedirleri |
 |---|---|
 | ![Fizik Avlusu](screenshots/avlu.png) | ![Genel Görünüm](screenshots/genel.png) |
 
-| İnteraktif P1 Amfi & Sedir Manzarası | Kitaplık, Çalışma Salonu & Posterler |
+| İkonik ODTÜ Alle & Bilim İnsanı Büstleri | ODTÜ Merkez Kütüphanesi |
 |---|---|
-| ![P1 Amfi ve Lab](screenshots/p1_lab.png) | ![Kitaplık ve Çalışma Salonu](screenshots/library.png) |
+| ![ODTÜ Alle](screenshots/alle.png) | ![ODTÜ Kütüphane](screenshots/kutuphane.png) |
 
-| 660m Hassas Kampüs & ODTÜ Ormanı | ODTÜ Kışı (Kar & Tekil Yaprak Örtüsü) |
+| P1 Büyük Amfi (8 Kademeli, Çift Kat) | 5 Katlı Atriyum & Asansör Çekirdeği |
+|---|---|
+| ![P1 Büyük Amfi](screenshots/p1_amfi.png) | ![Atriyum](screenshots/atrium.png) |
+
+| 1. Kat · Erdal İnönü Çalışma Salonu | Bizim Kantin (Fizik Kantini) |
+|---|---|
+| ![Erdal İnönü Salonu](screenshots/erdal_inonu.png) | ![Bizim Kantin](screenshots/kantin.png) |
+
+| 2. Kat · LAB-21 Optik Lazer Labı | 3. Kat · Cavit Erginsoy Seminer Salonu |
+|---|---|
+| ![Optik Lab](screenshots/optics_lab.png) | ![Cavit Erginsoy](screenshots/cavit_erginsoy.png) |
+
+| 660m Hassas Kampüs & Alle | ODTÜ Kışı · Alle |
 |---|---|
 | ![660m Kampüs](screenshots/campus_500m.png) | ![ODTÜ Kışı](screenshots/winter_v2.png) |
 
