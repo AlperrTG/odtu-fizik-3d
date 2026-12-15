@@ -14,22 +14,25 @@ function level(x,z){
 let base=0
 import * as T from '../vendor/three.js'
 import plan from './plan.js'
+import osmDetails from './osm_details.js'
 import {createPlaneSim,CRAFTS,LIVERIES,SMOKE_PRESETS,MOD_COSTS} from './plane.js'
 import {createWorldFX} from './world_fx.js'
 import {createExtras} from './extras.js'
 import {createPhysicsLab} from './sandbox.js'
 import {createFizikInterior} from './interior.js'
 import {createLivingCampus} from './living.js'
-const $=id=>document.getElementById(id),pi=Math.PI,tau=pi*2,V=T.Vector3,C=T.Color,scene=new T.Scene(),cam=new T.PerspectiveCamera(56,1,.055,1250),ren=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'}),canvas=ren.domElement
+import {buildCampusEnvironment} from './campus.js'
+import {createFoliageSystem} from './foliage.js'
+const $=id=>document.getElementById(id),pi=Math.PI,tau=pi*2,V=T.Vector3,C=T.Color,scene=new T.Scene(),cam=new T.PerspectiveCamera(56,1,.055,1520),ren=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'}),canvas=ren.domElement
 document.body.prepend(canvas)
 let seed=803,rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296),pick=a=>a[Math.floor(rand()*a.length)],clamp=T.MathUtils.clamp
 onresize=()=>{ren.setSize(innerWidth,innerHeight);ren.setPixelRatio(Math.min(1.75,devicePixelRatio));cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()};onresize()
-ren.toneMapping=T.ACESFilmicToneMapping;ren.toneMappingExposure=1.08
+ren.toneMapping=T.ACESFilmicToneMapping;ren.toneMappingExposure=1.04
 ren.shadowMap.enabled=true;ren.shadowMap.type=T.PCFSoftShadowMap;ren.shadowMap.autoUpdate=false;ren.shadowMap.needsUpdate=true
-const sun=new T.DirectionalLight(0xfff0d4,2.95),ambient=new T.HemisphereLight(0xcfe4ff,0x9e8c74,1.02)
-scene.add(sun,sun.target,ambient);sun.target.position.set(-25,0,20);sun.position.set(88,165,128);sun.castShadow=true
-Object.assign(sun.shadow.camera,{left:-255,right:255,bottom:-255,top:255,near:1,far:560});sun.shadow.mapSize.set(4096,4096);sun.shadow.bias=-.00022;sun.shadow.normalBias=.052
-scene.fog=new T.FogExp2(0xd6dfe2,.0022)
+const sun=new T.DirectionalLight(0xffe6bd,3.35),ambient=new T.HemisphereLight(0xa2c6f0,0x6a5a44,.70)
+scene.add(sun,sun.target,ambient);sun.target.position.set(-28,0,18);sun.position.set(148,118,142);sun.castShadow=true
+Object.assign(sun.shadow.camera,{left:-235,right:235,bottom:-235,top:235,near:1,far:620});sun.shadow.mapSize.set(4096,4096);sun.shadow.bias=-.00018;sun.shadow.normalBias=.038
+scene.fog=new T.FogExp2(0xc4d8ec,.00092)
 
 // Procedural PMREM Sky Environment Map for Realistic PBR Reflections (Glass, Concrete, Metal, Aircraft)
 const pmrem=new T.PMREMGenerator(ren)
@@ -46,7 +49,7 @@ function buildEnv(isEve){
 envDay=buildEnv(false);envEve=buildEnv(true);scene.environment=envDay
 
 // Atmospheric Rayleigh/Mie Sky Dome with Drifting Volumetric Cumulus Clouds & Twilight Stars
-const sky=new T.Mesh(new T.SphereGeometry(1120,48,28),new T.ShaderMaterial({
+const sky=new T.Mesh(new T.SphereGeometry(1360,48,28),new T.ShaderMaterial({
  uniforms:{night:{value:0},uTime:{value:0},uSun:{value:new V(.48,.58,.66).normalize()}},
  side:T.BackSide,depthWrite:false,
  vertexShader:'varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
@@ -58,23 +61,23 @@ const sky=new T.Mesh(new T.SphereGeometry(1120,48,28),new T.ShaderMaterial({
   vec3 d=normalize(v);
   float h=clamp(d.y,0.,1.);
   float sunDot=max(0.,dot(d,normalize(uSun)));
-  // Day Ankara sky (crisp Anatolian blue zenith + luminous warm horizon)
-  vec3 dayCol=mix(vec3(.82,.88,.91),vec3(.11,.34,.68),pow(h,.58));
-  dayCol+=vec3(1.,.86,.62)*pow(sunDot,10.)*.48+vec3(1.,.96,.85)*smoothstep(.996,.9995,sunDot)*1.8;
+  // Day Ankara sky (rich crisp Anatolian azure zenith + sunlit warm-blue horizon)
+  vec3 dayCol=mix(vec3(.76,.85,.94),vec3(.07,.28,.72),pow(h,.50));
+  dayCol+=vec3(1.,.86,.62)*pow(sunDot,9.)*.46+vec3(1.,.96,.85)*smoothstep(.996,.9995,sunDot)*1.8;
   // Evening golden-crimson twilight sky
   vec3 eveCol=mix(vec3(.74,.32,.21),vec3(.025,.055,.15),pow(h,.46));
   eveCol+=vec3(1.,.55,.24)*pow(sunDot,7.)*.65+vec3(1.,.88,.62)*smoothstep(.995,.9994,sunDot)*1.6;
   vec3 col=mix(dayCol,eveCol,night);
   // Procedural volumetric drifting cumulus clouds
-  if(d.y>.025){
-   vec2 uv=d.xz/(d.y+.18)*1.55+vec2(uTime*.011,-uTime*.006);
+  if(d.y>.018){
+   vec2 uv=d.xz/(d.y+.14)*1.45+vec2(uTime*.011,-uTime*.006);
    float c1=fbm(uv);
    float c2=fbm(uv*2.15+vec2(4.2,uTime*.008));
-   float dens=smoothstep(.47,.76,c1*.72+c2*.28)*smoothstep(.025,.19,d.y);
-   float lit=clamp(.55+sunDot*.55+(c1-c2)*.4,0.,1.);
-   vec3 cDay=mix(vec3(.68,.75,.83),vec3(1.,.98,.94),lit);
+   float dens=smoothstep(.44,.72,c1*.72+c2*.28)*smoothstep(.018,.15,d.y);
+   float lit=clamp(.62+sunDot*.48+(c1-c2)*.38,0.,1.);
+   vec3 cDay=mix(vec3(.74,.81,.89),vec3(1.,.99,.97),lit);
    vec3 cEve=mix(vec3(.22,.16,.24),vec3(1.,.56,.34),lit);
-   col=mix(col,mix(cDay,cEve,night),dens*.82);
+   col=mix(col,mix(cDay,cEve,night),dens*.86);
   }
   // Subtle twinkling twilight stars near zenith at evening
   if(night>.45&&d.y>.15){
@@ -91,7 +94,7 @@ function ctx(w,h=w){let c=document.createElement('canvas');c.width=w;c.height=h;
 function tex(q,srgb=true){let t=new T.CanvasTexture(q.canvas);if(srgb)t.colorSpace=T.SRGBColorSpace;t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=8;return t}
 function surface(kind){
  let q=ctx(768),bq=ctx(768),fill=(c,x,y,w,h,g=q)=>{g.fillStyle=c;g.fillRect(x,y,w,h)}
- fill(({brick:'#a6836c',cast:'#bab5a8',path:'#8b867d',grass:'#63753d',cap:'#6a6a63'})[kind],0,0,768,768)
+ fill(({brick:'#9c472e',cast:'#b6b0a2',path:'#8e887d',grass:'#4b642b',cap:'#6e6b63'})[kind],0,0,768,768)
  fill('#808080',0,0,768,768,bq)
  if(kind=='brick'){
   fill('#262626',0,0,768,768,bq)
@@ -111,13 +114,29 @@ function surface(kind){
    for(let j=0;j<55;j++)fill(pick(['#231c1114','#fff1']),i*24+rand()*22,rand()*768,rand()*2.2,rand()*145)
   }
  }
- if(kind=='cast'||kind=='path'){
-  let d=kind=='path'?96:384
+ if(kind=='path'){
+  // Authentic ODTÜ interlocking staggered concrete paving stones (kilit taşı / travertine slabs)
+  fill('#5a554c',0,0,768,768);fill('#222222',0,0,768,768,bq)
+  const rows=16,cols=8,rh=768/rows,cw=768/cols
+  for(let r=0;r<rows;r++)for(let c=-1;c<=cols;c++){
+   const x=c*cw+(r%2)*cw*.5,y=r*rh
+   fill(pick(['#c8c2b4','#beb8aa','#d0cabd','#b5afa1','#c3bdb0','#cbc5b8']),x+1.5,y+1.5,cw-3,rh-3)
+   fill(pick(['#c4c4c4','#d8d8d8','#b6b6b6','#cecece']),x+2,y+2,cw-4,rh-4,bq)
+  }
+ }
+ if(kind=='cap'){
+  // Textured gravel ballast roof membrane
+  q.strokeStyle='#2c2a2666';q.lineWidth=3
+  for(let y=0;y<768;y+=128){q.beginPath();q.moveTo(0,y);q.lineTo(768,y);q.stroke()}
+  for(let i=0;i<18000;i++)fill(pick(['#4f4c4655','#9a968c44','#68655e55']),rand()*768,rand()*768,2+rand()*3,2+rand()*3)
+ }
+ if(kind=='cast'){
+  let d=384
   for(let i=0;i<768;i+=d)for(let j=0;j<768;j+=d){
-   fill(pick(['#ffffff12','#0000000d','#ffffff18']),i,j,d-2,d-2);fill('#2025245c',i,j,d,2.1);fill('#2025245c',i,j,2.1,d)
+   fill(pick(['#ffffff12','#0000000f','#ffffff18']),i,j,d-2,d-2);fill('#20252468',i,j,d,2.2);fill('#20252468',i,j,2.2,d)
    fill('#2c2c2c',i,j,d,2.4,bq);fill('#2c2c2c',i,j,2.4,d,bq)
-   if(kind=='cast')for(let x of [45,339])for(let y of [48,336]){
-    q.fillStyle='#585348';q.beginPath();q.arc(x+i,y+j,3.8,0,tau);q.fill()
+   for(let x of [45,339])for(let y of [48,336]){
+    q.fillStyle='#4e493e';q.beginPath();q.arc(x+i,y+j,3.8,0,tau);q.fill()
     bq.fillStyle='#181818';bq.beginPath();bq.arc(x+i,y+j,4.2,0,tau);bq.fill()
    }
   }
@@ -139,13 +158,14 @@ function surface(kind){
  q.putImageData(a,0,0);bq.putImageData(ba,0,0)
  return {map:tex(q,true),bumpMap:tex(bq,false)}
 }
-const mats={},sizes={cast:4,brick:2.5,path:5,grass:7,cap:3}
-const bumps={cast:.042,brick:.048,path:.032,grass:.022,cap:.025}
-const roughs={cast:.84,brick:.88,path:.86,grass:.96,cap:.90}
+const mats={},sizes={cast:4,brick:2.5,path:3.2,grass:7,cap:3.5}
+const bumps={cast:.048,brick:.054,path:.036,grass:.026,cap:.032}
+const roughs={cast:.85,brick:.88,path:.86,grass:.96,cap:.92}
 for(let k in sizes){
  const s=surface(k)
  mats[k]=new T.MeshStandardMaterial({map:s.map,bumpMap:s.bumpMap,bumpScale:bumps[k],roughness:roughs[k],metalness:.03,vertexColors:true})
 }
+mats.castSolid=new T.MeshStandardMaterial({map:mats.cast.map,bumpMap:mats.cast.bumpMap,bumpScale:.044,color:0xd8d2c6,roughness:.85,metalness:.03})
 mats.paint=new T.MeshStandardMaterial({roughness:.66,metalness:.1,vertexColors:true})
 mats.glow=new T.MeshBasicMaterial({vertexColors:true})
 mats.glass=new T.MeshStandardMaterial({vertexColors:true,roughness:.11,metalness:.42,envMapIntensity:1.55})
@@ -177,7 +197,7 @@ function local(x,z,a){let s=Math.sin(a),c=Math.cos(a);return (u,y,v,w,h,d,k,col)
 function facade(x,z,a,L,N,style='bay',base=0){
  let b=local(x,z,a),H=4*N,count=Math.round(L/2.45),step=L/count,fin=.49
  if(style=='end'){
- b(0,H/2+base,0,L,H,.25,'brick')
+ b(0,H/2+base,-.02,L-.18,H,.24,'brick')
  for(let j of [-1,1])b(j*(L/2-.43),H/2+base,.18,.86,H,.7,'cast')
  for(let j=1;j<N;j++)b(0,base+4*j,.07,L,.22,.22,'cast')
  }else{
@@ -346,9 +366,10 @@ for(let bx of [3.2,4.4,5.6]){
  b(0,.52,0,.78,.04,.04,'paint',pick([0xc9342c,0x2d5e8a,0x34423b]))
  b(.32,.72,0,.04,.42,.42,'paint',0xc8ced2)
 }
-// Iconic ODTÜ Concrete Circular Planter Ring near entrance (slide12_0.jpg)
-let planter=obj(new T.CylinderGeometry(1.15,1.15,.72,16,1,true),mats.cast,8.2,base+.36,4.6)
-obj(new T.CylinderGeometry(1.06,1.06,.62,14),new T.MeshStandardMaterial({color:0x4a3b2c,roughness:.95}),8.2,base+.31,4.6)
+// Iconic ODTÜ Concrete Circular Planter Ring near entrance (slide12_0.jpg) — solid non-vertex-colored concrete + thick rim!
+let planter=obj(new T.CylinderGeometry(1.16,1.16,.72,20),mats.castSolid,8.2,base+.36,4.6)
+let pRim=obj(new T.TorusGeometry(1.08,.09,8,22),mats.castSolid,8.2,base+.72,4.6);pRim.rotation.x=pi/2
+obj(new T.CylinderGeometry(1.02,1.02,.08,16),new T.MeshStandardMaterial({color:0x3f3124,roughness:.96}),8.2,base+.69,4.6)
 function bench(x,z,a=0){
  let b=local(x,z,a)
  for(let i=0;i<5;i++)b(0,.49,-.22+i*.12,2.28,.067,.1,'paint',0x9e5832)
@@ -369,175 +390,87 @@ box(-50.5,21.55,32.5,5.8,2.6,6.4,'cast');box(-50.5,22.92,32.5,6.0,.18,6.6,'cap')
 for(let z of [29.4,35.6])box(-50.5,21.8,z,3.6,.55,.15,'paint',iron)
 base=0;const footprints=[]
 function inside(x,z,p){let ok=false;for(let i=1;i<p.length;i++){let [a,b]=p[i-1],[c,d]=p[i];if((b>z)!=(d>z)&&x<(c-a)*(z-b)/(d-b)+a)ok=!ok}return ok}
-const mGreenhouse=new T.MeshStandardMaterial({color:0x8bc2cc,roughness:.15,metalness:.25,transparent:true,opacity:.52})
-for(let [name,type,road,p,lv=0] of plan){
- if(type&&name!='Fizik Bölümü'&&type!='roof'){
- let P=name.includes('P Binası'),close=name=='Üçlü Amfi'||name.includes('Dekanlığı')
- let isMM=name.includes('Merkez Mühendislik'),isLib=name.includes('Kütüphane'),isRect=name.includes('Rektörlük')
- let isGreen=type=='greenhouse'||name.includes('Sera'),isSci=name.includes('Kimya')||name.includes('Matematik')||name.includes('Biyolojik')||name.includes('Beşeri')
- let h=P?9:isMM?38:isRect?18:isLib?15:isGreen?4.8:close?12:lv?lv*3.8:isSci?15.5:name.includes('Kafeterya')?9.5:name.includes('Amfi')?10.5:11
- let shape=new T.Shape(p.slice(0,-1).map(([x,z])=>new T.Vector2(x,-z)))
- base=P?-1.35:level(p[0][0],p[0][1])
- let geo=new T.ExtrudeGeometry(shape,{depth:h+6,bevelEnabled:false});geo.rotateX(-pi/2)
- let bCol=P?0xa45337:isMM?0xb2aea2:isLib?0x9e9a90:isRect?0xc4c0b4:isSci?0xb3a898:close?0xaba08f:0xb8b5a8
- let bMat=isGreen?mGreenhouse:new T.MeshStandardMaterial({color:bCol,roughness:.88,metalness:.04})
- let o=obj(geo,bMat,0,base-6,0)
- // Dark roof membrane cap on every real campus building
- if(!isGreen){
-  let top=new T.ShapeGeometry(shape);top.rotateX(-pi/2)
-  let tm=obj(top,new T.MeshStandardMaterial({color:isMM||isLib?0x6e7275:0x82827c,roughness:.9}),0,base+h+.05,0)
-  tm.castShadow=false
- }
- footprints.push(p)
- // Protect Yuva ve Anaokulu so it can never be targeted or damaged!
- if(!/yuva|anaokul/i.test(name||''))airPolys.push({poly:p,yTop:base+h+(P?.9:.3),name:name||'Çevre Bina'})
- if(name=='Üçlü Amfi'){
-  let cx=14,cz=-30
-  box(cx,h+.55,cz,13.5,1.1,13.5,'cast');box(cx,h+1.16,cz,13.8,.16,13.8,'cap')
-  box(cx,h+1.55,cz,6.2,.65,6.2,'glass',0x587687)
- }
- if(P){
-  for(let [X,Z] of [[-35,-10],[-35,-20],[-46,-25],[-57,-24]]){
-  box(X,h+.3,Z,4.2,.65,4.2,'cast')
-  box(X,h+.68,Z,4.3,.18,4.3,'glass',0x668394)
-  for(let t=-2;t<=2;t++)box(X+t,h+.8,Z,.065,.1,4.3,'paint',frame)
-  }
- }
- // Architectural Çinici facades across the 500m campus!
- const floors=Math.max(1,Math.min(10,Math.round(h/3.8)))
- for(let i=1;i<p.length;i++){
-  let [x,z]=p[i-1],[X,Z]=p[i],L=Math.hypot(X-x,Z-z),b=local((x+X)/2,(z+Z)/2,Math.atan2(z-Z,X-x))
-  b(0,h,0,L+.23,.48,.52,'cast')
-  if(P||close){
-   b(-L/2,h/2,0,.49,h,.55,'cast')
-   if(P){
-    b(0,h/2,0,L,h-.55,.15,'brick')
-    b(0,h-1.1,0,L,.96,.19,'glass',0x40585c)
-    b(0,h-1.63,0,L,.17,.49,'cast')
-    for(let k=.6;k<L;k+=1.5)b(k-L/2,h-1.1,0,.08,1,.25,'paint',frame)
-   }else if(L>5)for(let j=0;j<3;j++)for(let k=1.3;k<L-.6;k+=2.55){
-    b(k-L/2,2.25+4*j,0,1.94,2.49,.29,'glass',0x34454a)
-    b(k-L/2,2.25+4*j,0,.08,2.49,.32,'paint',frame)
-    b(k-L/2-1.12,2+4*j,0,.36,4,.85,'cast')
-   }
-  }else if(!isGreen&&L>7){
-   // Authentic ribbon windows & floor slabs on MM Tower, Kütüphane, Rektörlük, Kimya, Matematik, Biyoloji!
-   const stepF=isMM?2:1
-   for(let fl=0;fl<floors;fl+=stepF){
-    const fy=2.2+fl*3.8
-    if(fy>h-1.2)continue
-    b(0,fy,0,L-.6,isLib?1.75:1.95,.22,'glass',isMM||isRect?0x2e4552:0x394b50)
-    b(0,fy-1.08,0,L+.1,.26,.48,'cast')
-   }
-   if(isSci&&L>11){b(0,h/2,0,L*.34,h-.5,.18,'brick')}
-   if(isMM||isRect){
-    for(let k=2.2;k<L-1.5;k+=4.4)b(k-L/2,h/2,0,.32,h,.62,'cast')
-   }
-  }
- }
- }
- base=0; if(road&&['footway','steps','service','pedestrian','residential','unclassified','path'].includes(road))for(let j=1;j<p.length;j++){
-  let [x,z]=p[j-1],[X,Z]=p[j],m=(x+X)/2,n=(z+Z)/2
-  if(m<0&&m>-55&&n>-5&&n<4)continue
-  if(Math.hypot(m+35,n-16)>290)continue
-  const rw=road=='residential'||road=='unclassified'?6.4:road=='service'?4.2:name=='Alle'?5.2:2.4
-  box(m,-.045+rand()*.009,n,Math.hypot(x-X,z-Z)+.24,.11,rw,'path',road=='residential'||road=='unclassified'?0x686a6e:0xf5f3ef,Math.atan2(z-Z,X-x))
- }
-}
-let groundMesh=new T.PlaneGeometry(1160,1160,260,260);groundMesh.rotateX(-pi/2);groundMesh.translate(-30,0,20)
+const campusEnv=buildCampusEnvironment({
+ T,scene,level,plan,osmDetails,mats,box,obj,local,setBase:v=>{base=v},
+ inside,footprints,airPolys,colliders,bench,rand,pick
+})
+// Seamless 1440m SRTM Terrain with Anti-Tiling World-Space Multi-Scale Meadow/Steppe/Soil Shader!
+let groundMesh=new T.PlaneGeometry(1440,1440,260,260);groundMesh.rotateX(-pi/2);groundMesh.translate(-25,0,20)
 let pos=groundMesh.attributes.position,uv=groundMesh.attributes.uv
-for(let i=0;i<pos.count;i++){let x=pos.getX(i),z=pos.getZ(i);pos.setY(i,level(x,z)-.048);uv.setXY(i,x/7,z/7)}
+for(let i=0;i<pos.count;i++){let x=pos.getX(i),z=pos.getZ(i);pos.setY(i,level(x,z)-.042);uv.setXY(i,x/6.5,z/6.5)}
 groundMesh.computeVertexNormals()
-const groundMat=new T.MeshStandardMaterial({map:mats.grass.map,bumpMap:mats.grass.bumpMap,bumpScale:.024,roughness:.96,metalness:0})
+const uGroundSnow={value:0}
+const groundMat=new T.MeshStandardMaterial({map:mats.grass.map,bumpMap:mats.grass.bumpMap,bumpScale:.032,roughness:.95,metalness:0})
+groundMat.onBeforeCompile=s=>{
+ s.uniforms.uGroundSnow=uGroundSnow
+ s.vertexShader='varying vec3 vGWPos;varying vec3 vGWNorm;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvGWPos=(modelMatrix*vec4(transformed,1.)).xyz;\nvGWNorm=normalize(mat3(modelMatrix)*normal);')
+ s.fragmentShader=`uniform float uGroundSnow;varying vec3 vGWPos;varying vec3 vGWNorm;
+ float gHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+ float gNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(gHash(i),gHash(i+vec2(1.,0.)),f.x),mix(gHash(i+vec2(0.,1.)),gHash(i+vec2(1.,1.)),f.x),f.y);}
+ float gFbm(vec2 p){float v=0.,a=.5;for(int i=0;i<4;i++){v+=a*gNoise(p);p=mat2(.8,.6,-.6,.8)*p*2.03;a*=.5;}return v;}
+ \n`+s.fragmentShader.replace('#include <map_fragment>',`
+  vec2 p=vGWPos.xz;
+  // Blend two non-commensurate rotated grass texture scales -> ZERO visible tiling from any altitude!
+  vec3 tA=texture2D(map,p/6.2).rgb;
+  vec3 tB=texture2D(map,mat2(.78,.62,-.62,.78)*p/19.5).rgb;
+  float detail=mix(dot(tA,vec3(.333)),dot(tB,vec3(.333)),.48);
+  float m1=gFbm(p*.011);
+  float m2=gFbm(p*.038+vec2(14.3,-9.7));
+  float m3=gNoise(p*.16);
+  // TRUE LINEAR-SPACE Ankara / ODTÜ palette (sRGB^2.2 — rich deep realistic turf, zero pastel mint!)
+  vec3 cLush=vec3(.048,.112,.015);
+  vec3 cSun=vec3(.095,.168,.024);
+  vec3 cDry=vec3(.235,.198,.044);
+  vec3 cMoss=vec3(.024,.058,.010);
+  vec3 cSoil=vec3(.078,.050,.022);
+  vec3 baseG=mix(cLush,cSun,smoothstep(.30,.70,m1));
+  baseG=mix(baseG,cDry,smoothstep(.50,.84,m1*.62+m2*.58)*.72);
+  baseG=mix(baseG,cMoss,smoothstep(.54,.86,1.-m2)*.48);
+  // High-frequency blade/clover micro-variation + slope humus & pine-needle earth
+  float micro=gNoise(p*1.65);
+  float slope=1.-clamp(vGWNorm.y,0.,1.);
+  baseG=mix(baseG,cSoil,smoothstep(.04,.22,slope)*.78+smoothstep(.64,.90,m3*m2)*.34);
+  float farDist=smoothstep(270.,620.,length(p-vec2(-20.,20.)));
+  baseG=mix(baseG,vec3(.055,.092,.024),farDist*.46);
+  baseG*=(.56+detail*.78+micro*.26);
+  // Smooth snow blanket in ODTÜ Kışı mode (linear!)
+  if(uGroundSnow>.01){
+   float sn=clamp(uGroundSnow*(.86+m2*.22-slope*.28),0.,1.);
+   baseG=mix(baseG,vec3(.68,.76,.85),sn);
+  }
+  diffuseColor.rgb*=baseG;
+ `)
+}
 const groundObj=obj(groundMesh,groundMat,0,0,0);groundObj.castShadow=false
-for(let x of [-80,-21])box(x,-.02,26,2.7,.12,88,'path')
-for(let z of [32,58,-4])box(-50,-.016,z,62,.12,2.45,'path')
-box(-51,-.01,71,14,.13,5.3,'path')
-box(-45,-.03,-42,43,.12,4.8,'path')
-box(-50,-.025,78,2.75,.12,13,'path')
-// Iconic ODTÜ Meridian-Caged Globe Campus Lamps (slide12_0.jpg)
-const cageMat=new T.MeshStandardMaterial({color:0x2b3033,roughness:.5,metalness:.55})
-const lampGlowMat=new T.MeshBasicMaterial({color:0xfff3d4})
-for(let x of [-80,-21])for(let z of [13,39,61,-13]){
- let lx=x+1.68,ly=level(lx,z)
- box(lx,ly+1.69,z,.096,3.4,.096,'paint',iron)
- obj(new T.SphereGeometry(.23,14,12),lampGlowMat,lx,ly+3.48,z).castShadow=false
- for(let ry of [0,pi/3,2*pi/3]){
-  let hoop=obj(new T.TorusGeometry(.30,.016,6,18),cageMat,lx,ly+3.48,z)
-  hoop.rotation.y=ry;hoop.castShadow=false
- }
-}
+for(let x of [-80,-21])box(x,.012,26,2.7,.10,88,'path',0xe2ddd2)
+for(let z of [32,58,-4])box(-50,.016,z,62,.10,2.45,'path',0xe0dbd0)
+box(-51,.02,71,14,.11,5.3,'path',0xe4dfd4)
+box(-45,.01,-42,43,.10,4.8,'path',0xe0dbd0)
+box(-50,.012,78,2.75,.10,13,'path',0xe0dbd0)
 bake()
-const list=[],trunks=[],shadeList=[],pineCones=[],treeSpots=[],matrix=new T.Object3D()
-function pine(x,z,s=1){
- // Authentic ODTÜ Anatolian Black Pine & Cedar (Karaçam / Sedir, ref2.jpg & slide16_0.jpg)
- let gy=level(x,z),h=10.5*s
- treeSpots.push([x,gy,z,s])
- trunks.push([x,gy+h*.34,z,.38*s,h*.72,.38*s,0,0,0,0x4d3a2c])
- shadeList.push([x,gy+.06,z,8.5*s,8.5*s,1,-pi/2,0,0,0x1c1710])
- const tiers=5,baseCol=new C(pick([0x294426,0x2f4d2b,0x233b22,0x33522f]))
- for(let t=0;t<tiers;t++){
-  let u=t/(tiers-1),rad=(3.1-u*2.05)*s,th=(2.7-u*.55)*s,ty=gy+h*(.34+u*.58)
-  pineCones.push([x,ty,z,rad,th,rad,0,rand()*tau,0,baseCol.clone().multiplyScalar(.82+u*.32)])
- }
-}
-function tree(x,z,s=1,bush=false){
- let start=[list.length,trunks.length,shadeList.length],h=8*s,clr=new C(pick(bush?[0x4b6a2e,0x587234]:[0x5d8030,0x678536,0x748840,0x3d6338,0x43662c,0x89943e]))
- if(!bush){
- treeSpots.push([x,level(x,z),z,s])
- trunks.push([x,h*.38,z,.32*s,h*.81,.32*s,0,0,0,0x554231])
- for(let k=0;k<6;k++){
- let a=k*2.4
- trunks.push([x+Math.cos(a)*1.05*s,h*(.51+.03*k),z+Math.sin(a)*1.05*s,.13*s,s*3.38,.13*s,0,-a,-.89,0x5a4735])
- }}
- shadeList.push([x,.06,z,8*s,8*s,1,-pi/2,0,0,0x221b12])
- for(let i=0;i<(bush?13:68);i++){
- let a=i*2.4,r=Math.sqrt(rand())*2.78*s,t=rand()*2-1,size=(2.55+rand()*1.52)*s
- list.push([x+Math.cos(a)*r,h*(bush?.35:.85)+t*Math.sqrt(10*s*s-r*r),z+Math.sin(a)*r,size,size,1,rand()*pi,rand()*pi,rand()*pi,clr.clone().multiplyScalar(1+t*.24+rand()*.18)])
- }
-;[list,trunks,shadeList].forEach((arr,j)=>{for(let i=start[j];i<arr.length;i++)arr[i][1]+=level(x,z)})
-}
-for(let i=0;i<260;i++){
- let a=i*2.39996,r=88+rand()*172,tx=-30+Math.cos(a)*r,tz=18+Math.sin(a)*r
- if(footprints.some(fp=>inside(tx,tz,fp)))continue
- if(i%2===0)pine(tx,tz,.95+rand()*.72);else tree(tx,tz,1+rand()*1.3)
-}
-// Real ODTÜ Pine & Cedar groves around P Binası, Fizik south plaza & flanks (ref2.jpg)
-for(let [px,pz,ps] of [
- [-74,70,1.15],[-66,76,1.05],[-24,74,1.12],[-83,42,1.2],[-85,12,1.15],
- [-71,-22,1.25],[-60,-43,1.15],[-32,-42,1.18],[-17,-18,1.1],[-28,9,.95],[-72,4,1.1]
-])pine(px,pz,ps)
-for(let [x,z] of [[-14,20],[-16,44],[-15,59],[-9,73],[-30,69],[-35,79],[-70,71],[-80,78],[-69,28],[-84,47],[-86,20],[-83,-7],[-65,3],[-32,7],[-4,-9],[4,-7],[8,9],[-14,-13],[-35,-36],[-56,-41],[-68,-20],[-57,81],[-82,60],[-39,36],[-26,28],[-86,36],[-72,62]])tree(x,z,.83+rand()*.65)
-for(let i=0;i<70;i++){
- let x=-75+rand()*50,z=pick([10,55,38,27])
- tree(x,z,.1+rand()*.16,true)
-}
-for(let i=0;i<35;i++)tree(-15+rand()*24,pick([-5,5]),.12+rand()*.12,true)
+const shadeList=[],treeSpots=[],matrix=new T.Object3D()
+let pineMat=null
+const foliage=createFoliageSystem({
+ T,scene,level,isClear:campusEnv.isClear,isInForest:campusEnv.isInForest,
+ hedges:osmDetails.hedges,osmTrees:campusEnv.osmTrees,
+ treeSpots,onPineMat:m=>{pineMat=m}
+})
 function instances(geo,mat,items,shadow=true){
  let o=new T.InstancedMesh(geo,mat,items.length)
  items.forEach(([x,y,z,w,h,d,rx,ry,rz,col],i)=>{matrix.position.set(x,y,z);matrix.scale.set(w,h,d);matrix.rotation.set(rx,ry,rz,'YXZ');matrix.updateMatrix();o.setMatrixAt(i,matrix.matrix);o.setColorAt(i,new C(col))})
  o.castShadow=o.receiveShadow=shadow;scene.add(o)
 }
-let leaves=ctx(256)
-for(let i=0;i<760;i++){
- let a=rand()*tau,r=Math.sqrt(rand())*116,u=128+r*Math.cos(a),v=128+r*Math.sin(a)
- leaves.fillStyle=pick(['#ffffff','#b5bd9a','#d3d7c2','#899876','#f0f2e1']);leaves.beginPath();leaves.ellipse(u,v,4+rand()*8,3+rand()*3,a+rand(),0,tau);leaves.fill()
-}
-const pineMat=new T.MeshStandardMaterial({roughness:.92,flatShading:true})
-instances(new T.CylinderGeometry(.35,.65,1,8),new T.MeshStandardMaterial({roughness:.92}),trunks)
-instances(new T.PlaneGeometry(),new T.MeshStandardMaterial({map:tex(leaves),roughness:.88,side:T.DoubleSide,alphaTest:.48}),list)
-instances(new T.ConeGeometry(1,1,7),pineMat,pineCones)
-let sh=ctx(128),gr=sh.createRadialGradient(64,64,0,64,64,64);gr.addColorStop(0,'#fff9');gr.addColorStop(1,'#fff0');sh.fillStyle=gr;sh.fillRect(0,0,128,128)
-for(let [a,b,c,d] of colliders){if(a>=-44.5&&c<=1&&b>=-3.5&&d<=3.5)continue;shadeList.push([(a+c)/2,level((a+c)/2,(b+d)/2)+.074,(b+d)/2,c-a+12,d-b+12,1,-pi/2,0,0,0x221910])}
+let sh=ctx(128),gr=sh.createRadialGradient(64,64,0,64,64,64);gr.addColorStop(0,'#fff5');gr.addColorStop(1,'#fff0');sh.fillStyle=gr;sh.fillRect(0,0,128,128)
+for(let [a,b,c,d] of colliders){if(a>=-44.5&&c<=1&&b>=-3.5&&d<=3.5)continue;shadeList.push([(a+c)/2,level((a+c)/2,(b+d)/2)+.074,(b+d)/2,c-a+11,d-b+11,1,-pi/2,0,0,0x1d160e])}
 instances(new T.PlaneGeometry(),new T.MeshBasicMaterial({map:tex(sh),transparent:true,depthWrite:false}),shadeList,false)
 const places=[
- [[6,34,94],[-49,7,29]],
- [[5.5,3.58,1.35],[-4,3.59,.5]],
- [[-19,3.1,33],[-48,7.4,32]],
- [[-86,18,-44],[-46,5,-21]],
+ [[24,25,84],[-44,7,25]],
+ [[5.8,3.58,1.35],[-4,3.59,.5]],
+ [[-16,3.3,34],[-46,7.0,32]],
+ [[-92,18,-48],[-44,5,-21]],
  [[-15.2,3.62,.35],[-27.5,3.7,.75]],
  [[-29.2,3.62,-.6],[-41.5,3.4,.8]],
- [[125,115,175],[-30,12,25]]
+ [[142,102,196],[-20,10,22]]
 ]
 const nav=[...document.querySelectorAll('#views button')],target=new V(),sph=new T.Spherical(),keys={},caster=new T.Raycaster()
 let walking=false,tour=false,flying=false,drag=null,yaw=0,pitch=0,phase=0,evening=false,clock=new T.Clock(),pinch=0
@@ -579,20 +512,22 @@ function applyLight(){
  $('rain').classList.toggle('on',rain)
  $('snow').textContent=snow?'❄ Kış':'❄'
  $('snow').classList.toggle('on',snow)
- sun.position.set(...(evening?[-210,58,125]:[88,165,128]))
+ sun.position.set(...(evening?[-210,56,125]:[148,118,142]))
  sky.material.uniforms.uSun.value.copy(sun.position).normalize()
- sun.color.set(snow?0xdcecff:rain?0x9cb2c4:evening?0xff9d52:flying?0xffe4c4:0xfff0d4)
- sun.intensity=(evening?2.15:flying?2.65:2.95)*(rain?.55:snow?.82:1)
- ambient.intensity=(evening?.65:flying?.88:1.02)*(rain?.82:snow?1.15:1)
- ambient.color.set(snow?0xdbeeff:rain?0x768b9c:evening?0x8baee6:flying?0xcbd4de:0xcfe4ff)
- ambient.groundColor.set(snow?0xb8c8d8:evening?0x4c362c:0x9e8c74)
- sky.material.uniforms.night.value=evening?1:rain?.52:snow?.14:flying?.22:0
+ sun.color.set(snow?0xdcecff:rain?0x96acc0:evening?0xff9448:flying?0xffdfb8:0xffe6bd)
+ sun.intensity=(evening?2.35:flying?2.95:3.35)*(rain?.48:snow?.78:1)
+ ambient.intensity=(evening?.52:flying?.66:.70)*(rain?.85:snow?1.25:1)
+ ambient.color.set(snow?0xdbeeff:rain?0x708698:evening?0x7ea4e0:flying?0xb6cae0:0xa2c6f0)
+ ambient.groundColor.set(snow?0xb8c8d8:evening?0x3e2a22:0x6a5a44)
+ sky.material.uniforms.night.value=evening?1:rain?.52:snow?.14:flying?.18:0
  scene.environment=evening?envEve:envDay
- ren.toneMappingExposure=evening?1.16:rain?.98:snow?1.04:1.08
- scene.fog.color.set(snow?0xdce7f2:rain?0x66747e:evening?0xba8d82:flying?0xc4c2bc:0xd6dfe2)
- scene.fog.density=rain?.0065:snow?.0055:flying?.0028:.0022
+ ren.toneMappingExposure=evening?1.12:rain?.95:snow?1.02:1.04
+ scene.fog.color.set(snow?0xdce7f2:rain?0x5f6d78:evening?0xb4847a:flying?0xc4d0dc:0xc4d8ec)
+ scene.fog.density=rain?.0052:snow?.0042:flying?.0014:.00092
  mats.glass.emissive.set(evening?0xa8642c:0)
- mats.glass.emissiveIntensity=evening?.9:0
+ mats.glass.emissiveIntensity=evening?.95:0
+ uGroundSnow.value=snow?1:0
+ campusEnv?.setWeather(rain,snow)
  ren.shadowMap.needsUpdate=true
  planeSim?.setEvening(evening)
 }
@@ -647,7 +582,7 @@ function view(i){
  setOrbit(new V(...t));cam.lookAt(target);nav.forEach((b,j)=>b.classList.toggle('on',j==i))
 }
 nav.forEach((b,i)=>b.onclick=()=>view(i))
-function blocked(x,z){return x>220||x< -245||z>255||z< -245||colliders.some(([a,b,c,d])=>x>a-.21&&x<c+.21&&z>b-.21&&z<d+.21)||footprints.some(p=>inside(x,z,p))}
+function blocked(x,z){return x>320||x< -340||z>340||z< -320||colliders.some(([a,b,c,d])=>x>a-.21&&x<c+.21&&z>b-.21&&z<d+.21)||footprints.some(p=>inside(x,z,p))}
 planeSim=createPlaneSim({T,scene,cam,keys,level,airBoxes,airPolys,inside,treeSpots,onStateChange:()=>{sync();syncMenu()},onBlastCars:(pt,sc)=>worldFX?.blastCars(pt,sc),onPullCars:(c,dt)=>worldFX?.pullCars(c,dt),onBlastTopples:(pt,sc)=>extras?.blastTopples(pt,sc),getPhysics:()=>physLab?.phys,onLandWalk:(p,y)=>{
  flying=false;planeSim.setActive(false);applyLight()
  walking=true;tour=false;nav.forEach(b=>b.classList.remove('on'))
@@ -670,6 +605,15 @@ living=createLivingCampus({T,scene,level})
 $('labSlide').onclick=()=>fizikInterior.nextSlide()
 $('labMirror').onclick=()=>fizikInterior.rotateMirror()
 $('labVDG').onclick=()=>fizikInterior.triggerVDG()
+let qualIdx=0
+const qualLabels=['🌿 Ultra','🌿 Yüksek','🌿 Hızlı']
+$('qualbtn').onclick=()=>{
+ qualIdx=(qualIdx+1)%3
+ $('qualbtn').textContent=qualLabels[qualIdx]
+ foliage.setQuality(qualIdx)
+ ren.setPixelRatio(qualIdx===2?1:Math.min(qualIdx===1?1.35:1.75,devicePixelRatio))
+ planeSim.showToast('🌿 GRAFİK DETAYI: '+qualLabels[qualIdx].slice(2).trim(),false,1.5)
+}
 
 // --- LAUNCH / 3D HANGAR PROGRESSION SHOP ---
 const mlivs=$('mlivs'),msmks=$('msmks')
@@ -834,7 +778,7 @@ canvas.onpointermove=e=>{
  else{sph.theta-=x;sph.phi=clamp(sph.phi-y,.05,pi-.1)}
 }
 canvas.onpointerup=canvas.onpointercancel=()=>{drag=null;downPt=null;planeSim.setMouseFire(false)}
-canvas.onwheel=e=>{e.preventDefault();if(flying){planeSim.adjustThrottle(-clamp(e.deltaY*.0006,-.12,.12));return}stop();if(walking){step(0,-clamp(e.deltaY*.015,-1.6,1.6))}else sph.radius=clamp(sph.radius*Math.exp(clamp(e.deltaY*.0018,-.6,.6)),.8,340)}
+canvas.onwheel=e=>{e.preventDefault();if(flying){planeSim.adjustThrottle(-clamp(e.deltaY*.0006,-.12,.12));return}stop();if(walking){step(0,-clamp(e.deltaY*.015,-1.6,1.6))}else sph.radius=clamp(sph.radius*Math.exp(clamp(e.deltaY*.0018,-.6,.6)),.8,460)}
 canvas.ondblclick=e=>{
  if(flying)return
  caster.setFromCamera(new T.Vector2(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2),cam)
@@ -915,16 +859,21 @@ function animate(){
   sky.material.uniforms.uTime.value+=dt
   worldFX.update(dt,false,evening,null,false)
   living.update(dt,cam.position,false,false,evening,null,false,null)
+  foliage.update(dt,sun.position,false,false,null,1.0)
+  campusEnv.update(dt,evening)
   planeSim.updateShowcase(dt)
  }else if(flying){
   planeSim.update(dt,!!drag&&moved)
   const t=planeSim.getTelemetry()
   if(!t.frozen){
+   const ws0=worldFX.getState()
    sky.material.uniforms.uTime.value+=dt*ts
    worldFX.update(dt*ts,true,evening,t.pos,t.crashed)
    extras.update(dt*ts,false,true,evening,keys)
    physLab.update(dt,(c,d)=>worldFX.pullCars(c,d))
    living.update(dt*ts,cam.position,false,true,evening,t.pos,physLab.phys.tornadoOn,physLab.phys.tornadoPos)
+   foliage.update(dt*ts,sun.position,!!ws0?.snowOn,physLab.phys.tornadoOn,physLab.phys.tornadoPos,ws0?.rainOn?1.9:1.0)
+   campusEnv.update(dt*ts,evening)
   }
   $('labbar').classList.remove('show')
   const ws=worldFX.getState()
@@ -1037,6 +986,8 @@ function animate(){
   $('labbar').classList.toggle('show',showLab)
   if(labInfo.inLab)$('tip').textContent=labInfo.hint
   const ws=worldFX.getState(),es=extras.getState()
+  foliage.update(dt*ts,sun.position,!!ws?.snowOn,physLab.phys.tornadoOn,physLab.phys.tornadoPos,ws?.rainOn?1.9:1.0)
+  campusEnv.update(dt*ts,evening)
   $('stormfx').style.opacity=ws.stormFlash>0.01?String(ws.stormFlash*.82):'0'
   $('gforce').style.opacity='0'
   $('enemymark').style.display='none';$('samwarn').classList.remove('show');$('bosshud').classList.remove('show');$('ringhud').classList.remove('show')

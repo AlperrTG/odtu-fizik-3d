@@ -4,7 +4,7 @@ export function createWorldFX({T,scene,cam,level,mats,groundMat,pineMat,sky,vfx,
  scene.add(fxGroup)
 
  // --- 1. REAL ODTÜ LANDMARKS: MEŞALE (TORCH) & BİLİM AĞACI (TREE OF SCIENCE) ---
- const matCast=mats.cast
+ const matCast=mats.castSolid||new T.MeshStandardMaterial({map:mats.cast.map,bumpMap:mats.cast.bumpMap,bumpScale:.04,color:0xd8d2c6,roughness:.85})
  const matDark=new T.MeshStandardMaterial({color:0x24282b,roughness:.75})
  const matPole=new T.MeshStandardMaterial({color:0xc8ced2,roughness:.3,metalness:.75})
  const flameTex=vfx.makeGlowTex('rgba(255,112,24,0.92)','#fff7cc')
@@ -168,9 +168,7 @@ export function createWorldFX({T,scene,cam,level,mats,groundMat,pineMat,sky,vfx,
   mats.path.color.copy(snowOn?new T.Color(0xdbe6f0):origPathCol)
   mats.cap.color.copy(snowOn?new T.Color(0xe6eef6):origCapCol)
   if(groundMat){
-   groundMat.map=snowOn?null:origGroundMap
-   groundMat.color.copy(snowOn?new T.Color(0xe8f0f6):origGroundCol)
-   groundMat.needsUpdate=true
+   groundMat.color.copy(snowOn?new T.Color(0xeef4fa):origGroundCol)
   }
   if(pineMat)pineMat.color.copy(snowOn?new T.Color(0xcce0ee):origPineCol)
   if(!silent)onToast?.(snowOn?'❄ ODTÜ KIŞI AKTİF · KAR FIRTINASI':'KAR ERİDİ · BAHAR HAVASI',false,1.8)

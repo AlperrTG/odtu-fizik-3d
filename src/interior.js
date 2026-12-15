@@ -2,6 +2,7 @@
 // Zone A: Entrance Foyer & Reception (x: -13.6..0)
 // Zone B: Interactive P1 Lecture Hall, Optics Laser Table & Van de Graaff Lab (x: -28..-14)
 // Zone C: Main Corridor, Study Lounge, Library, 3D Atom Model, Office Doors & Elevator Core (x: -43.6..-28.2)
+import { addPottedFicus } from './foliage.js'
 export function createFizikInterior({T,scene,mats,colliders,playAudio,onToast,onEarnPoints}){
  const V=T.Vector3,pi=Math.PI,tau=pi*2
  const base=1.85
@@ -117,12 +118,22 @@ export function createFizikInterior({T,scene,mats,colliders,playAudio,onToast,on
  addBox(-11.4,1.22,1.85,.78,1.25,.04,new T.MeshBasicMaterial({color:0xfff0cc}))
  for(let r=0;r<4;r++)addBox(-11.4,.75+r*.28,1.83,.72,.08,.05,r%2?mRed:mSteel)
  addBox(-11.4,.38,1.85,.68,.24,.06,mDark)
- // Lobby wooden bench & potted ficus plants
+ // Lobby wooden bench & branching potted ficus plants (individually modeled 3D leaves!)
  addBox(-11.4,.42,-2.2,2.2,.08,.55,mOak);addBox(-12.2,.2,-2.2,.1,.42,.5,mDark);addBox(-10.6,.2,-2.2,.1,.42,.5,mDark)
- for(let [px,pz] of [[-1.5,-2.2],[-13.1,2.2],[-27.4,-2.4]]){
-  const pot=new T.Mesh(new T.CylinderGeometry(.26,.2,.46,10),mWalnut);pot.position.set(px,base+.34,pz);grp.add(pot)
-  const bush=new T.Mesh(new T.DodecahedronGeometry(.44,1),mGreen);bush.position.set(px,base+.92,pz);grp.add(bush)
+ for(let [px,pz,ps] of [[-1.5,-2.15,1.08],[-13.05,2.15,1.15],[-27.35,-2.35,1.0],[-28.85,2.15,1.12],[-41.9,-2.15,1.02]]){
+  addPottedFicus(T,grp,px,base+.14,pz,ps)
  }
+ // Steel ribbed panel radiators under the brick curtain-wall sills
+ const mRad=new T.MeshStandardMaterial({color:0xe2dfd8,roughness:.45,metalness:.25})
+ for(let rx of [-7.5,-17.5,-21.8,-33.8]){
+  for(let sz of [-1,1]){
+   if(rx<-28&&sz===-1)continue
+   addBox(rx,.52,sz*2.62,1.55,.56,.09,mRad)
+  }
+ }
+ // Dark anodized baseboards (süpürgelik) along partition walls & office corridor
+ addBox(-13.68,.20,-2.02,.04,.12,1.68,mDark);addBox(-13.68,.20,2.02,.04,.12,1.68,mDark)
+ addBox(-27.93,.20,.72,.04,.12,4.02,mDark);addBox(-35.9,.20,-2.66,15.5,.12,.04,mDark)
  // Hanging Corridor Direction Sign (Yönlendirme Tabelası)
  {
   const sq=mkCtx(512,128)
@@ -171,8 +182,14 @@ export function createFizikInterior({T,scene,mats,colliders,playAudio,onToast,on
  // Placed cleanly on west partition wall (z in [-1.05, 2.55], leaving doorway open at z in [-2.55, -1.25]!)
  const chalkBoard=new T.Mesh(new T.PlaneGeometry(3.6,1.95),new T.MeshStandardMaterial({map:boardTex,roughness:.85}))
  chalkBoard.position.set(-27.9,base+2.12,.75);chalkBoard.rotation.y=pi/2;grp.add(chalkBoard)
- // Chalk tray
+ // Chalk tray & live-ticking analog ODTÜ wall clock above doorway
  addBox(-27.84,1.12,.75,.14,.06,3.5,mOak)
+ const clkGrp=new T.Group();clkGrp.position.set(-27.88,base+3.42,.75);clkGrp.rotation.y=pi/2;grp.add(clkGrp)
+ clkGrp.add(new T.Mesh(new T.CylinderGeometry(.24,.24,.04,20),mDark).rotateX(pi/2))
+ const cFace=new T.Mesh(new T.CircleGeometry(.21,20),new T.MeshBasicMaterial({color:0xf6f3ea}));cFace.position.z=.022;clkGrp.add(cFace)
+ const clkMin=new T.Mesh(new T.BoxGeometry(.016,.16,.01),mDark);clkMin.position.set(0,.05,.03);clkGrp.add(clkMin)
+ const clkHr=new T.Mesh(new T.BoxGeometry(.022,.11,.01),mDark);clkHr.position.set(.03,.02,.028);clkHr.rotation.z=-1.05;clkGrp.add(clkHr)
+ const clkSec=new T.Mesh(new T.BoxGeometry(.008,.18,.01),mRed);clkSec.position.set(0,.04,.034);clkGrp.add(clkSec)
 
  // 4 Tiered Wooden Amfi Lecture Rows (with notebooks & glowing student laptops!)
  for(let row=0;row<4;row++){
@@ -212,13 +229,19 @@ export function createFizikInterior({T,scene,mats,colliders,playAudio,onToast,on
  const detScreenMat=new T.MeshBasicMaterial({color:0xff4438})
  addBox(-25.25,1.12,1.42,.26,.24,.12,mDark)
  const detFace=addBox(-25.25,1.12,1.49,.18,.16,.02,detScreenMat)
- // Live 3D Red Laser Ray (updates dynamically as player rotates mirror!)
- const laserPosArr=new Float32Array(9)
- const laserGeo=new T.BufferGeometry();laserGeo.setAttribute('position',new T.BufferAttribute(laserPosArr,3))
- const laserLine=new T.Line(laserGeo,new T.LineBasicMaterial({color:0xff2040}))
- grp.add(laserLine)
- const laserDot=new T.Mesh(new T.SphereGeometry(.045,8,8),new T.MeshBasicMaterial({color:0xff3050}))
+ // Live 3D Glowing Cylinder Laser Rays (clearly visible in WebGL unlike 1px Line!)
+ const mLaserBeam=new T.MeshBasicMaterial({color:0xff2244})
+ const beamGeo=new T.CylinderGeometry(.012,.012,1,8)
+ beamGeo.rotateX(pi/2)
+ const beam1=new T.Mesh(beamGeo,mLaserBeam);grp.add(beam1)
+ const beam2=new T.Mesh(beamGeo,mLaserBeam);grp.add(beam2)
+ const laserDot=new T.Mesh(new T.SphereGeometry(.042,10,8),new T.MeshBasicMaterial({color:0xff5570}))
  grp.add(laserDot)
+ function placeBeam(m,a,b){
+  m.position.copy(a).add(b).multiplyScalar(.5)
+  m.scale.set(1,1,a.distanceTo(b))
+  m.lookAt(b)
+ }
 
  let mirrorAngle=.58,puzzleSolved=false
  const targetAngle=.22 // aligning near 0.22 rad hits detector!
@@ -226,17 +249,15 @@ export function createFizikInterior({T,scene,mats,colliders,playAudio,onToast,on
   mirrorPivot.rotation.y=mirrorAngle
   const p0=new V(-24.96,base+1.12,1.82)
   const p1=new V(-26.05,base+1.12,1.82)
-  // Reflected ray direction based on mirrorAngle
   const reflYaw=mirrorAngle*2
   const dir=new V(Math.cos(reflYaw),0,-Math.sin(reflYaw)).normalize()
   const p2=p1.clone().addScaledVector(dir,1.05)
-  laserPosArr[0]=p0.x;laserPosArr[1]=p0.y;laserPosArr[2]=p0.z
-  laserPosArr[3]=p1.x;laserPosArr[4]=p1.y;laserPosArr[5]=p1.z
-  laserPosArr[6]=p2.x;laserPosArr[7]=p2.y;laserPosArr[8]=p2.z
-  laserGeo.attributes.position.needsUpdate=true
+  placeBeam(beam1,p0,p1);placeBeam(beam2,p1,p2)
   laserDot.position.copy(p2)
   const aligned=Math.abs(mirrorAngle-targetAngle)<.07
   detScreenMat.color.set(aligned?0x38ff82:0xff4438)
+  mLaserBeam.color.set(aligned?0x2eff88:0xff2244)
+  laserDot.material.color.set(aligned?0x88ffbb:0xff5570)
   if(aligned&&!puzzleSolved){
    puzzleSolved=true
    onEarnPoints?.(400)
@@ -282,16 +303,40 @@ export function createFizikInterior({T,scene,mats,colliders,playAudio,onToast,on
   const pl=new T.Mesh(new T.PlaneGeometry(.76,.2),new T.MeshStandardMaterial({map:mkTex(dq),roughness:.4}))
   pl.position.set(dx,base+1.72,-2.56);grp.add(pl)
  })
- // Full-height Wooden Physics Library Bookshelves (north side x = -30..-37, z = 2.42)
+ // Framed Physicist Tribute Posters along the concrete office corridor (Feza Gürsey, Erdal İnönü, Marie Curie, Feynman)
+ const tributes=[
+  [-32.2,'FEZA GÜRSEY','1921 – 1992','SU(6) · E₆ · ODTÜ Fizik','ψ → exp(iγ₅α) ψ','#1c2c3c'],
+  [-35.8,'ERDAL İNÖNÜ','1926 – 2007','İnönü-Wigner · Kurucu','[J, P] → 0','#362124'],
+  [-41.1,'MARIE CURIE','1867 – 1934','Radyoaktivite · 2× Nobel','⁸⁸Ra · ⁸⁴Po','#22332a']
+ ]
+ for(const [px,nm,yr,sub,eq,bg] of tributes){
+  addBox(px,1.98,-2.64,.82,1.06,.05,mWalnut)
+  const pq=mkCtx(256,330);pq.fillStyle='#f4efe4';pq.fillRect(0,0,256,330)
+  pq.fillStyle=bg;pq.fillRect(18,18,220,175)
+  pq.fillStyle='#f6e6b8';pq.font='italic 700 28px Georgia,serif';pq.textAlign='center';pq.fillText(eq,128,118,196)
+  pq.fillStyle='#1d2226';pq.font='800 22px Arial';pq.fillText(nm,128,236,220)
+  pq.fillStyle='#5c564c';pq.font='600 15px Arial';pq.fillText(yr,128,262)
+  pq.fillStyle='#8c2626';pq.font='600 14px Arial';pq.fillText(sub,128,292,220)
+  const pm=new T.Mesh(new T.PlaneGeometry(.74,.96),new T.MeshStandardMaterial({map:mkTex(pq),roughness:.55}))
+  pm.position.set(px,base+1.98,-2.61);grp.add(pm)
+ }
+ // Full-height Wooden Physics Library Bookshelves (realistic varied-height/depth/tilted books!)
+ const bookMats=[0x1f3652,0x6e2428,0x274d36,0x8f6b2e,0x343a40,0xd8cfb8,0x2c5c63,0x7d3f2b,0x493b5c].map(c=>new T.MeshStandardMaterial({color:c,roughness:.76}))
+ let bSeed=105
+ const bRand=()=>((bSeed=Math.imul(bSeed,1664525)+1013904223>>>0)/4294967296)
  for(let bx of [-30.6,-33.2,-35.8]){
   addBox(bx,1.25,2.45,2.2,2.35,.46,mWalnut)
   for(let sh=0;sh<5;sh++){
    const sy=.38+sh*.42
    addBox(bx,sy,2.36,2.08,.05,.42,mOak)
-   // Colorful physics textbook spines!
-   for(let b=0;b<10;b++){
-    const bcol=b%4===0?mRed:b%4===1?mGreen:b%4===2?mDark:mBrass
-    addBox(bx-.9+b*.2,sy+.17,2.32,.14,.28,.3,bcol)
+   let curX=bx-.96
+   while(curX<bx+.88){
+    if(bRand()<.12){curX+=.09+bRand()*.12;continue} // natural gap
+    const bw=.045+bRand()*.055,bh=.21+bRand()*.12,bd=.22+bRand()*.10
+    const tilt=bRand()<.08?(bRand()<.5?.14:-.14):0
+    const bm=addBox(curX+bw*.5,sy+.025+bh*.5,2.32-(.30-bd)*.4,bw,bh,bd,bookMats[Math.floor(bRand()*bookMats.length)])
+    bm.rotation.z=tilt
+    curX+=bw+.008+Math.abs(tilt)*.18
    }
   }
  }
@@ -360,9 +405,12 @@ export function createFizikInterior({T,scene,mats,colliders,playAudio,onToast,on
 
  let vdgAutoT=0
  function update(dt,camPos,walking){
-  // Animate 3D Bohr Atom Sculpture & Van de Graaff sparks
+  // Animate 3D Bohr Atom Sculpture, ticking wall clock & Van de Graaff sparks
   atomPivot.rotation.y+=dt*.65
   atomRings.forEach((rg,i)=>{rg.rotation.z+=dt*(1.8+i*.55)})
+  const nowS=performance.now()*.001
+  clkSec.rotation.z=-(nowS%60)/60*tau
+  clkMin.rotation.z=-((nowS/60)%60)/60*tau
   for(let i=vdgSparks.length-1;i>=0;i--){
    vdgSparks[i].t-=dt
    if(vdgSparks[i].t<=0){grp.remove(vdgSparks[i].ln);vdgSparks[i].ln.geometry.dispose();vdgSparks.splice(i,1)}
