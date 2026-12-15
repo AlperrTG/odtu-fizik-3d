@@ -1,0 +1,13 @@
+{
+  "name": "odtu-fizik-3d",
+  "version": "1.0.0",
+  "description": "Tek dosyalık çevrimdışı 3D Three.js uçuş, fizik laboratuvarı ve kampüs gezinti oyunu",
+  "private": false,
+  "license": "MIT",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  }
+}
