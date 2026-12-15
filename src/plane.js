@@ -1112,7 +1112,7 @@ export function createPlaneSim({T,scene,cam,keys,level,airBoxes,airPolys,inside,
  }
 
  return {
-  setActive,isActive:()=>active,reset,repairAll,update,updateVFX,vfx,playAudio,showToast,
+  setActive,isActive:()=>active,reset,repairAll,update,updateVFX,vfx,playAudio,showToast,earnPoints,
   setCraft,setLivery,setSmokeColor,setMod,setShowcase,updateShowcase,
   cycleCam,cycleCraft,eject,toggleFreeze,toggleSmoke,toggleSound,togglePause,toggleCinema,skipCinema,
   setEvening,adjustThrottle,dragLook,getTelemetry,touchIn,

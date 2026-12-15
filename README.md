@@ -35,14 +35,22 @@ Three.js ile sıfırdan hazırlanmış, hiçbir harici sunucu veya kurulum gerek
 
 ![3D Hortum & Fizik Lab](screenshots/tornado.png)
 
-### 4. Kampüs Gezintisi, Fizik Amfisi & Yerden Savaş
-- **Girilebilir Fizik Lobisi & Amfisi (`[6] Amfi` veya yürüyerek):** Yeşil kara tahtada Schrödinger, Maxwell ve Einstein denklemleri, ahşap amfi sıraları ve kırmızı lazerli optik deney masası.
+### 4. Yaşayan 500m Hassas Kampüs, Tam İç Mekan & İnteraktif P1 Amfi Labı
+- **Gerçek OSM & SRTM Verileriyle 500+ Metre Çapında Hassas Kampüs (`[7] 500m Kampüs`):** OpenStreetMap bina ayak izleri, kat yükseklikleri ve gerçek yükselti verileriyle **24 gerçek kampüs binası** (Fizik Bölümü, P Binası, Üçlü Amfi, MM 10 Katlı Kule, ODTÜ Kütüphane, Rektörlük, Kimya, Matematik, Biyoloji & Cam Sera, Kafeterya, Beşeri Bilimler, Alle yolları), 260 ağaç/çam ve 4096×4096 yumuşak gerçekçi güneş gölgeleri.
+- **Yaşayan Kampüs:** Gökyüzünde sürü halinde uçan ve uçak/hortum yaklaşınca dağılan **32 animasyonlu kuş**, kampüs yollarında tur atıp duraklarda bekleyen ikonik sarı-mavi **ODTÜ Ring Otobüsü** ve yürüyüş modunda yanına yaklaşınca kuyruk sallayan **4 dost canlısı kampüs köpeği**.
+- **Baştan Sona Yürünebilir Behruz Çinici Fizik İç Mekanı (44m):**
+  - **Ana Giriş Fuayesi (`[2] Ana giriş`):** Brüt beton kirişler, terrazzo yer karoları, yarı saydam cam cepheler, danışma bankosu, ODTÜ Fizik duyuru panosu, pirinç teleskoplu müze vitrini ve kahve otomatı.
+  - **İnteraktif P1 Amfisi & Deney Masası (`[5] P1 Amfi`):** **`[F]`** ile 4 farklı fizik dersi kara tahta slaytı (*Kuantum/Maxwell, Lagrange, Astrofizik/Kara Delikler, Standart Model*), **`[G]`** ile dönen aynalı **Optik Lazer Deneyi** (hizalayınca **+400 Hangar Puanı!**) ve **`[V]`** ile 250.000V elektrik arkı atan **Van de Graaff Jeneratörü**.
+  - **Ana Koridor, Kitaplık & Çalışma Salonu (`[6] Kitaplık`):** Fizik kitaplıkları, lambalı çalışma masaları, dönen 3D Bohr Atom heykeli, öğretim üyesi oda kapıları (`ODA 101–103`), asansör ve merdiven çekirdeği.
 - **Yerden FPS & 4×4 Sürüş:** Yürüyüş modunda `[2] Stinger` füze, `[3] Lazer İşaretleyici` ile hava saldırısı veya `E` ile **4×4 Servis Cipi** sürüşü ve drift.
-- **Akrobasi Parkuru & Fotoğraf Modu (`O`):** Zamana karşı 8 halkalı akrobasi parkuru ve patlamaları havada donduran serbest fotoğraf modu.
 
-| Fizik Amfisi & Optik Lab | ODTÜ Kışı (Kar Modu) |
+| Ana Giriş Fuayesi & Müze Vitrini | İnteraktif P1 Amfi & Optik/VDG Labı |
 |---|---|
-| ![Fizik Amfisi](screenshots/amfi.png) | ![ODTÜ Kışı](screenshots/winter.png) |
+| ![Ana Giriş Fuayesi](screenshots/foyer.png) | ![P1 Amfi ve Lab](screenshots/p1_lab.png) |
+
+| Kitaplık, Çalışma Salonu & Bohr Atomu | 500m Hassas Kampüs & Gerçekçi Gölgeler |
+|---|---|
+| ![Kitaplık ve Çalışma Salonu](screenshots/library.png) | ![500m Kampüs](screenshots/campus_500m.png) |
 
 ---
 

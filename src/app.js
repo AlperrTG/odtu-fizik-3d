@@ -18,16 +18,18 @@ import {createPlaneSim,CRAFTS,LIVERIES,SMOKE_PRESETS,MOD_COSTS} from './plane.js
 import {createWorldFX} from './world_fx.js'
 import {createExtras} from './extras.js'
 import {createPhysicsLab} from './sandbox.js'
-const $=id=>document.getElementById(id),pi=Math.PI,tau=pi*2,V=T.Vector3,C=T.Color,scene=new T.Scene(),cam=new T.PerspectiveCamera(56,1,.055,540),ren=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'}),canvas=ren.domElement
+import {createFizikInterior} from './interior.js'
+import {createLivingCampus} from './living.js'
+const $=id=>document.getElementById(id),pi=Math.PI,tau=pi*2,V=T.Vector3,C=T.Color,scene=new T.Scene(),cam=new T.PerspectiveCamera(56,1,.055,1250),ren=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'}),canvas=ren.domElement
 document.body.prepend(canvas)
 let seed=803,rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296),pick=a=>a[Math.floor(rand()*a.length)],clamp=T.MathUtils.clamp
 onresize=()=>{ren.setSize(innerWidth,innerHeight);ren.setPixelRatio(Math.min(1.75,devicePixelRatio));cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()};onresize()
 ren.toneMapping=T.ACESFilmicToneMapping;ren.toneMappingExposure=1.08
 ren.shadowMap.enabled=true;ren.shadowMap.type=T.PCFSoftShadowMap;ren.shadowMap.autoUpdate=false;ren.shadowMap.needsUpdate=true
-const sun=new T.DirectionalLight(0xfff0d4,2.85),ambient=new T.HemisphereLight(0xcfe4ff,0x9e8c74,1.05)
-scene.add(sun,sun.target,ambient);sun.target.position.set(-35,0,16);sun.position.set(46,92,69);sun.castShadow=true
-Object.assign(sun.shadow.camera,{left:-92,right:92,bottom:-92,top:92,near:1,far:275});sun.shadow.mapSize.set(4096,4096);sun.shadow.bias=-.00014;sun.shadow.normalBias=.038
-scene.fog=new T.FogExp2(0xd6dfe2,.0048)
+const sun=new T.DirectionalLight(0xfff0d4,2.95),ambient=new T.HemisphereLight(0xcfe4ff,0x9e8c74,1.02)
+scene.add(sun,sun.target,ambient);sun.target.position.set(-25,0,20);sun.position.set(88,165,128);sun.castShadow=true
+Object.assign(sun.shadow.camera,{left:-255,right:255,bottom:-255,top:255,near:1,far:560});sun.shadow.mapSize.set(4096,4096);sun.shadow.bias=-.00022;sun.shadow.normalBias=.052
+scene.fog=new T.FogExp2(0xd6dfe2,.0022)
 
 // Procedural PMREM Sky Environment Map for Realistic PBR Reflections (Glass, Concrete, Metal, Aircraft)
 const pmrem=new T.PMREMGenerator(ren)
@@ -44,7 +46,7 @@ function buildEnv(isEve){
 envDay=buildEnv(false);envEve=buildEnv(true);scene.environment=envDay
 
 // Atmospheric Rayleigh/Mie Sky Dome with Drifting Volumetric Cumulus Clouds & Twilight Stars
-const sky=new T.Mesh(new T.SphereGeometry(430,48,28),new T.ShaderMaterial({
+const sky=new T.Mesh(new T.SphereGeometry(1120,48,28),new T.ShaderMaterial({
  uniforms:{night:{value:0},uTime:{value:0},uSun:{value:new V(.48,.58,.66).normalize()}},
  side:T.BackSide,depthWrite:false,
  vertexShader:'varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
@@ -267,66 +269,19 @@ base=1.85;function plaque(){
  let o=obj(new T.PlaneGeometry(2.08,1.40),new T.MeshStandardMaterial({map:tex(q),roughness:.44,metalness:.32}),.198,3.8,-1.59);o.rotation.y=pi/2
 }
 plaque()
-// Solid far rear corridor + Walkable ODTÜ Fizik Lobby (x in [-14, 0]) & Fizik Amfisi / Optics Lab (x in [-26.5, -14])!
-box(-35.25,1.2,0,17.5,6.4,5.8,'brick');box(-5.9,1.12,6.3,8.6,6.32,6.7,'cast')
-// Lobby & Amfi Interior Floor, Ceiling, Partition Doorway, Reception Desk, Notice Board & Warm Lights!
-box(-13.2,.11,0,26.6,.14,5.8,'path',0xdad6cc)
-box(-13.2,4.08,0,26.6,.24,5.8,'cast')
-// Partition wall between Lobby & Amfi with wide open doorway (z in [-1.15, 1.15])
-box(-13.85,2.05,-2.02,.35,4.1,1.76,'cast');box(-13.85,2.05,2.02,.35,4.1,1.76,'cast')
-box(-13.85,3.55,0,.35,1.1,2.3,'cast')
-box(-26.35,2.05,0,.35,4.1,5.8,'cast')
-box(-4.2,.56,-1.85,2.2,1.08,.9,'paint',0x7c5234)
-box(-4.2,1.12,-1.85,2.3,.07,1.0,'paint',0xd6d2c8)
-box(-8.5,2.05,-2.72,3.4,1.35,.08,'paint',0x2a4538)
-for(let lx of [-2.8,-6.8,-10.8,-16.8,-20.8,-24.4])box(lx,3.92,0,1.8,.08,.35,'glow',0xfff3cc)
-// Iconic ODTÜ Fizik Amfisi: Green-Slate Chalkboard with Maxwell, Schrödinger & Einstein Equations!
-{
- let cq=ctx(1024,512)
- cq.fillStyle='#1d3a2c';cq.fillRect(0,0,1024,512)
- cq.strokeStyle='#8a623c';cq.lineWidth=18;cq.strokeRect(9,9,1006,494)
- cq.fillStyle='rgba(245,250,244,0.92)';cq.font='700 32px -apple-system,Arial'
- cq.fillText('ODTÜ FİZİK · PHYS 202 / KUANTUM & ELEKTROMANYETİZMA',42,64)
- cq.strokeStyle='rgba(255,255,255,0.35)';cq.lineWidth=2;cq.beginPath();cq.moveTo(42,80);cq.lineTo(980,80);cq.stroke()
- cq.font='600 34px Georgia,serif'
- cq.fillText('iℏ ∂ψ/∂t = [ -(ℏ²/2m) ∇² + V(r) ] ψ',48,148)
- cq.fillText('∇ · E = ρ / ε₀      ∇ × B = μ₀J + μ₀ε₀ ∂E/∂t',48,218)
- cq.fillText('G_μν + Λ g_μν = (8πG / c⁴) T_μν',48,288)
- cq.fillText('F = q ( E + v × B )     E² = (pc)² + (m₀c²)²',48,358)
- // Chalk wave-packet sketch bottom right
- cq.strokeStyle='#9cf4ff';cq.lineWidth=3;cq.beginPath()
- for(let x=0;x<280;x++){let u=(x-140)/45,y=432-Math.exp(-u*u)*Math.cos(u*7)*42;if(x===0)cq.moveTo(680+x,y);else cq.lineTo(680+x,y)}
- cq.stroke()
- cq.fillStyle='#ffe89c';cq.font='600 24px monospace';cq.fillText('ψ(x,t) dalga paketi · 1960',685,484)
- let cb=obj(new T.PlaneGeometry(4.5,2.05),new T.MeshStandardMaterial({map:tex(cq),roughness:.85}),-26.12,3.92,0)
- cb.rotation.y=pi/2
-}
-// Tiered Wooden Amfi Lecture Benches + Lecturer Podium
-for(let row of [0,1,2]){
- let rx=-16.8-row*2.15,ry=.52+(2-row)*.12
- box(rx,ry+.28,-1.55,.55,.08,2.1,'paint',0x945b35)
- box(rx+.25,ry-.05,-1.55,.45,.45,2.0,'paint',0x323638)
- box(rx,ry+.28,1.55,.55,.08,2.1,'paint',0x945b35)
- box(rx+.25,ry-.05,1.55,.45,.45,2.0,'paint',0x323638)
-}
-box(-24.2,.58,-1.35,.8,1.12,1.1,'paint',0x7a4c2e)
-// Optics Lab He-Ne Laser Bench with Mirror Reflection!
-box(-24.3,.46,1.65,1.6,.88,.82,'paint',0x252b30)
-box(-23.8,.98,1.65,.32,.14,.14,'paint',0x181c1e)
-box(-24.85,.98,1.38,.08,.24,.22,'paint',0xd4dce0)
-box(-24.85,.98,1.92,.08,.24,.22,'paint',0xd4dce0)
-{
- let lg=new T.BufferGeometry().setFromPoints([new V(-23.95,base+1.0,1.65),new V(-24.85,base+1.0,1.38),new V(-24.85,base+1.0,1.92),new V(-23.7,base+1.0,1.92)])
- scene.add(new T.Line(lg,new T.LineBasicMaterial({color:0xff2840})))
-}
-colliders.push([-44,-3,-26.1,3],[-26.5,-3.1,.3,-2.52],[-26.5,2.52,.3,3.1],[-14.05,-3,-13.65,-1.18],[-14.05,1.18,-13.65,3],[-.25,-3,.3,.42],[-10.4,3,-1.35,9.9])
+// Annex wing beside entrance + Full Walkable Architectural Interior (Foyer, P1 Amfi & Optics Lab, Study Lounge & Elevator Core!)
+box(-5.9,1.12,6.3,8.6,6.32,6.7,'cast')
+const fizikInterior=createFizikInterior({T,scene,mats,colliders,playAudio:s=>planeSim?.playAudio(s),onToast:(m,w,d)=>planeSim?.showToast(m,w,d),onEarnPoints:p=>planeSim?.earnPoints(p)})
 airBoxes.push([-44,-3,.3,3,6.5,-10,'Ana Giriş Koridoru'],[-10.4,3,-1.35,9.9,6.3,-10,'Giriş Ek Binası'],[-.3,-3.2,17.4,3.2,6.4,5.7,'Ana Giriş Saçağı'],[11.1,-10.7,17.4,9.2,6.4,5.7,'Ana Giriş Saçağı'])
+// Real Semi-Transparent Curtain-Wall Glazing along Entrance Wing (daylight streams inside & campus views from inside!)
+const mCurtainGlass=new T.MeshStandardMaterial({color:0x4b6a6e,roughness:.12,metalness:.25,transparent:true,opacity:.32,envMapIntensity:1.35})
 for(let s of [-1,1]){
  let b=local(-22,s*2.95,s>0?0:pi)
  for(let j=0;j<11;j++){
  let u=-20+j*4
- b(u,2,.12,3.85,3.6,.15,'glass',0x3e5355)
- b(u,2,.25,.06,3.6,.07,'paint',frame)
+ const gl=new T.Mesh(new T.BoxGeometry(3.85,2.75,.08),mCurtainGlass)
+ gl.position.set(-22+(s>0?u:-u),base+2.42,s*2.95);scene.add(gl)
+ b(u,2.4,.25,.06,2.8,.07,'paint',frame)
  b(u,3.1,.25,4,.07,.07,'paint',frame)
  b(u+1.93,2,.26,.32,4,.47,'cast')
  b(u,.47,.22,4,.94,.27,'brick')
@@ -413,54 +368,83 @@ base=0
 box(-50.5,21.55,32.5,5.8,2.6,6.4,'cast');box(-50.5,22.92,32.5,6.0,.18,6.6,'cap')
 for(let z of [29.4,35.6])box(-50.5,21.8,z,3.6,.55,.15,'paint',iron)
 base=0;const footprints=[]
-for(let [name,type,road,p] of plan){
+function inside(x,z,p){let ok=false;for(let i=1;i<p.length;i++){let [a,b]=p[i-1],[c,d]=p[i];if((b>z)!=(d>z)&&x<(c-a)*(z-b)/(d-b)+a)ok=!ok}return ok}
+const mGreenhouse=new T.MeshStandardMaterial({color:0x8bc2cc,roughness:.15,metalness:.25,transparent:true,opacity:.52})
+for(let [name,type,road,p,lv=0] of plan){
  if(type&&name!='Fizik Bölümü'&&type!='roof'){
- let P=name.includes('P Binası'),close=name=='Üçlü Amfi'||name.includes('Dekanlığı'),h=P?9:close?12:pick([8,12,16]),shape=new T.Shape(p.slice(0,-1).map(([x,z])=>new T.Vector2(x,-z)))
+ let P=name.includes('P Binası'),close=name=='Üçlü Amfi'||name.includes('Dekanlığı')
+ let isMM=name.includes('Merkez Mühendislik'),isLib=name.includes('Kütüphane'),isRect=name.includes('Rektörlük')
+ let isGreen=type=='greenhouse'||name.includes('Sera'),isSci=name.includes('Kimya')||name.includes('Matematik')||name.includes('Biyolojik')||name.includes('Beşeri')
+ let h=P?9:isMM?38:isRect?18:isLib?15:isGreen?4.8:close?12:lv?lv*3.8:isSci?15.5:name.includes('Kafeterya')?9.5:name.includes('Amfi')?10.5:11
+ let shape=new T.Shape(p.slice(0,-1).map(([x,z])=>new T.Vector2(x,-z)))
  base=P?-1.35:level(p[0][0],p[0][1])
  let geo=new T.ExtrudeGeometry(shape,{depth:h+6,bevelEnabled:false});geo.rotateX(-pi/2)
- let o=obj(geo,new T.MeshStandardMaterial({color:P?0xa45337:close?0xaba08f:0xb8b5a8,roughness:.88,metalness:.04}),0,base-6,0)
+ let bCol=P?0xa45337:isMM?0xb2aea2:isLib?0x9e9a90:isRect?0xc4c0b4:isSci?0xb3a898:close?0xaba08f:0xb8b5a8
+ let bMat=isGreen?mGreenhouse:new T.MeshStandardMaterial({color:bCol,roughness:.88,metalness:.04})
+ let o=obj(geo,bMat,0,base-6,0)
+ // Dark roof membrane cap on every real campus building
+ if(!isGreen){
+  let top=new T.ShapeGeometry(shape);top.rotateX(-pi/2)
+  let tm=obj(top,new T.MeshStandardMaterial({color:isMM||isLib?0x6e7275:0x82827c,roughness:.9}),0,base+h+.05,0)
+  tm.castShadow=false
+ }
  footprints.push(p)
  // Protect Yuva ve Anaokulu so it can never be targeted or damaged!
  if(!/yuva|anaokul/i.test(name||''))airPolys.push({poly:p,yTop:base+h+(P?.9:.3),name:name||'Çevre Bina'})
  if(name=='Üçlü Amfi'){
-  // Stepped radial roof ribs & central lantern on iconic ODTÜ Üçlü Amfi
   let cx=14,cz=-30
   box(cx,h+.55,cz,13.5,1.1,13.5,'cast');box(cx,h+1.16,cz,13.8,.16,13.8,'cap')
   box(cx,h+1.55,cz,6.2,.65,6.2,'glass',0x587687)
  }
  if(P){
- let top=new T.ShapeGeometry(shape);top.rotateX(-pi/2);obj(top,new T.MeshStandardMaterial({color:0x888881}),0,base+h+.04,0)
- for(let [X,Z] of [[-35,-10],[-35,-20],[-46,-25],[-57,-24]]){
- box(X,h+.3,Z,4.2,.65,4.2,'cast')
- box(X,h+.68,Z,4.3,.18,4.3,'glass',0x668394)
- for(let t=-2;t<=2;t++)box(X+t,h+.8,Z,.065,.1,4.3,'paint',frame)
+  for(let [X,Z] of [[-35,-10],[-35,-20],[-46,-25],[-57,-24]]){
+  box(X,h+.3,Z,4.2,.65,4.2,'cast')
+  box(X,h+.68,Z,4.3,.18,4.3,'glass',0x668394)
+  for(let t=-2;t<=2;t++)box(X+t,h+.8,Z,.065,.1,4.3,'paint',frame)
+  }
  }
- }
+ // Architectural Çinici facades across the 500m campus!
+ const floors=Math.max(1,Math.min(10,Math.round(h/3.8)))
  for(let i=1;i<p.length;i++){
- let [x,z]=p[i-1],[X,Z]=p[i],L=Math.hypot(X-x,Z-z),b=local((x+X)/2,(z+Z)/2,Math.atan2(z-Z,X-x))
- b(0,h,0,L+.23,.49,.54,'cast')
- if(P||close){
- b(-L/2,h/2,0,.49,h,.55,'cast')
- if(P){
- b(0,h/2,0,L,h-.55,.15,'brick')
- b(0,h-1.1,0,L,.96,.19,'glass',0x40585c)
- b(0,h-1.63,0,L,.17,.49,'cast')
- for(let k=.6;k<L;k+=1.5)b(k-L/2,h-1.1,0,.08,1,.25,'paint',frame)
- }else if(L>5)for(let j=0;j<3;j++)for(let k=1.3;k<L-.6;k+=2.55){
- b(k-L/2,2.25+4*j,0,1.94,2.49,.29,'glass',0x34454a)
- b(k-L/2,2.25+4*j,0,.08,2.49,.32,'paint',frame)
- b(k-L/2-1.12,2+4*j,0,.36,4,.85,'cast')
+  let [x,z]=p[i-1],[X,Z]=p[i],L=Math.hypot(X-x,Z-z),b=local((x+X)/2,(z+Z)/2,Math.atan2(z-Z,X-x))
+  b(0,h,0,L+.23,.48,.52,'cast')
+  if(P||close){
+   b(-L/2,h/2,0,.49,h,.55,'cast')
+   if(P){
+    b(0,h/2,0,L,h-.55,.15,'brick')
+    b(0,h-1.1,0,L,.96,.19,'glass',0x40585c)
+    b(0,h-1.63,0,L,.17,.49,'cast')
+    for(let k=.6;k<L;k+=1.5)b(k-L/2,h-1.1,0,.08,1,.25,'paint',frame)
+   }else if(L>5)for(let j=0;j<3;j++)for(let k=1.3;k<L-.6;k+=2.55){
+    b(k-L/2,2.25+4*j,0,1.94,2.49,.29,'glass',0x34454a)
+    b(k-L/2,2.25+4*j,0,.08,2.49,.32,'paint',frame)
+    b(k-L/2-1.12,2+4*j,0,.36,4,.85,'cast')
+   }
+  }else if(!isGreen&&L>7){
+   // Authentic ribbon windows & floor slabs on MM Tower, Kütüphane, Rektörlük, Kimya, Matematik, Biyoloji!
+   const stepF=isMM?2:1
+   for(let fl=0;fl<floors;fl+=stepF){
+    const fy=2.2+fl*3.8
+    if(fy>h-1.2)continue
+    b(0,fy,0,L-.6,isLib?1.75:1.95,.22,'glass',isMM||isRect?0x2e4552:0x394b50)
+    b(0,fy-1.08,0,L+.1,.26,.48,'cast')
+   }
+   if(isSci&&L>11){b(0,h/2,0,L*.34,h-.5,.18,'brick')}
+   if(isMM||isRect){
+    for(let k=2.2;k<L-1.5;k+=4.4)b(k-L/2,h/2,0,.32,h,.62,'cast')
+   }
+  }
  }
  }
- }
- }
- base=0; if(road&&['footway','steps','service','pedestrian'].includes(road))for(let j=1;j<p.length;j++){
- let [x,z]=p[j-1],[X,Z]=p[j],m=(x+X)/2,n=(z+Z)/2
- if(m<0&&m>-55&&n>-5&&n<4)continue
- box(m,-.045+rand()*.009,n,Math.hypot(x-X,z-Z)+.21,.11,road=='service'?4:2.35,'path',0xf5f3ef,Math.atan2(z-Z,X-x))
+ base=0; if(road&&['footway','steps','service','pedestrian','residential','unclassified','path'].includes(road))for(let j=1;j<p.length;j++){
+  let [x,z]=p[j-1],[X,Z]=p[j],m=(x+X)/2,n=(z+Z)/2
+  if(m<0&&m>-55&&n>-5&&n<4)continue
+  if(Math.hypot(m+35,n-16)>290)continue
+  const rw=road=='residential'||road=='unclassified'?6.4:road=='service'?4.2:name=='Alle'?5.2:2.4
+  box(m,-.045+rand()*.009,n,Math.hypot(x-X,z-Z)+.24,.11,rw,'path',road=='residential'||road=='unclassified'?0x686a6e:0xf5f3ef,Math.atan2(z-Z,X-x))
  }
 }
-let groundMesh=new T.PlaneGeometry(430,430,290,290);groundMesh.rotateX(-pi/2);groundMesh.translate(-28,0,10)
+let groundMesh=new T.PlaneGeometry(1160,1160,260,260);groundMesh.rotateX(-pi/2);groundMesh.translate(-30,0,20)
 let pos=groundMesh.attributes.position,uv=groundMesh.attributes.uv
 for(let i=0;i<pos.count;i++){let x=pos.getX(i),z=pos.getZ(i);pos.setY(i,level(x,z)-.048);uv.setXY(i,x/7,z/7)}
 groundMesh.computeVertexNormals()
@@ -513,9 +497,10 @@ function tree(x,z,s=1,bush=false){
  }
 ;[list,trunks,shadeList].forEach((arr,j)=>{for(let i=start[j];i<arr.length;i++)arr[i][1]+=level(x,z)})
 }
-for(let i=0;i<121;i++){
- let a=i*2.4,r=92+rand()*44,tx=-35+Math.cos(a)*r,tz=16+Math.sin(a)*r
- if(i%2===0)pine(tx,tz,.95+rand()*.7);else tree(tx,tz,1+rand()*1.35)
+for(let i=0;i<260;i++){
+ let a=i*2.39996,r=88+rand()*172,tx=-30+Math.cos(a)*r,tz=18+Math.sin(a)*r
+ if(footprints.some(fp=>inside(tx,tz,fp)))continue
+ if(i%2===0)pine(tx,tz,.95+rand()*.72);else tree(tx,tz,1+rand()*1.3)
 }
 // Real ODTÜ Pine & Cedar groves around P Binası, Fizik south plaza & flanks (ref2.jpg)
 for(let [px,pz,ps] of [
@@ -543,10 +528,17 @@ instances(new T.CylinderGeometry(.35,.65,1,8),new T.MeshStandardMaterial({roughn
 instances(new T.PlaneGeometry(),new T.MeshStandardMaterial({map:tex(leaves),roughness:.88,side:T.DoubleSide,alphaTest:.48}),list)
 instances(new T.ConeGeometry(1,1,7),pineMat,pineCones)
 let sh=ctx(128),gr=sh.createRadialGradient(64,64,0,64,64,64);gr.addColorStop(0,'#fff9');gr.addColorStop(1,'#fff0');sh.fillStyle=gr;sh.fillRect(0,0,128,128)
-for(let [a,b,c,d] of colliders)shadeList.push([(a+c)/2,level((a+c)/2,(b+d)/2)+.074,(b+d)/2,c-a+12,d-b+12,1,-pi/2,0,0,0x221910])
+for(let [a,b,c,d] of colliders){if(a>=-44.5&&c<=1&&b>=-3.5&&d<=3.5)continue;shadeList.push([(a+c)/2,level((a+c)/2,(b+d)/2)+.074,(b+d)/2,c-a+12,d-b+12,1,-pi/2,0,0,0x221910])}
 instances(new T.PlaneGeometry(),new T.MeshBasicMaterial({map:tex(sh),transparent:true,depthWrite:false}),shadeList,false)
 const places=[
- [[6,34,94],[-49,7,29]],[[5.5,3.58,1.35],[0,3.59,-.25]],[[-19,3.1,33],[-48,7.4,32]],[[-43,4.8,95],[-51,10,48]],[[-86,18,-44],[-46,5,-21]],[[-15.6,3.75,.15],[-25.8,3.6,0]]]
+ [[6,34,94],[-49,7,29]],
+ [[5.5,3.58,1.35],[-4,3.59,.5]],
+ [[-19,3.1,33],[-48,7.4,32]],
+ [[-86,18,-44],[-46,5,-21]],
+ [[-15.2,3.62,.35],[-27.5,3.7,.75]],
+ [[-29.2,3.62,-.6],[-41.5,3.4,.8]],
+ [[125,115,175],[-30,12,25]]
+]
 const nav=[...document.querySelectorAll('#views button')],target=new V(),sph=new T.Spherical(),keys={},caster=new T.Raycaster()
 let walking=false,tour=false,flying=false,drag=null,yaw=0,pitch=0,phase=0,evening=false,clock=new T.Clock(),pinch=0
 cam.rotation.order='YXZ'
@@ -577,8 +569,8 @@ function drawAttitude(pitchAngle,rollAngle){
  q.beginPath();q.moveTo(r-19,r);q.lineTo(r-6,r);q.moveTo(r+6,r);q.lineTo(r+19,r);q.stroke()
  q.fillStyle='#ffd466';q.beginPath();q.arc(r,r,2.4,0,tau);q.fill()
 }
-let planeSim,worldFX,extras,physLab,inMenu=true
-function walkFloor(x,z){return x>-26.6&&x<17&&Math.abs(z)<3.1?1.85:level(x,z)}
+let planeSim,worldFX,extras,physLab,living,inMenu=true
+function walkFloor(x,z){return x>-43.9&&x<17&&Math.abs(z)<3.0?1.85:level(x,z)}
 function applyLight(){
  const ws=worldFX?.getState()
  const rain=!!ws?.rainOn,snow=!!ws?.snowOn
@@ -587,18 +579,18 @@ function applyLight(){
  $('rain').classList.toggle('on',rain)
  $('snow').textContent=snow?'❄ Kış':'❄'
  $('snow').classList.toggle('on',snow)
- sun.position.set(...(evening?[-125,36,74]:[46,92,69]))
+ sun.position.set(...(evening?[-210,58,125]:[88,165,128]))
  sky.material.uniforms.uSun.value.copy(sun.position).normalize()
  sun.color.set(snow?0xdcecff:rain?0x9cb2c4:evening?0xff9d52:flying?0xffe4c4:0xfff0d4)
- sun.intensity=(evening?2.1:flying?2.55:2.85)*(rain?.55:snow?.82:1)
- ambient.intensity=(evening?.68:flying?.92:1.05)*(rain?.82:snow?1.15:1)
+ sun.intensity=(evening?2.15:flying?2.65:2.95)*(rain?.55:snow?.82:1)
+ ambient.intensity=(evening?.65:flying?.88:1.02)*(rain?.82:snow?1.15:1)
  ambient.color.set(snow?0xdbeeff:rain?0x768b9c:evening?0x8baee6:flying?0xcbd4de:0xcfe4ff)
  ambient.groundColor.set(snow?0xb8c8d8:evening?0x4c362c:0x9e8c74)
  sky.material.uniforms.night.value=evening?1:rain?.52:snow?.14:flying?.22:0
  scene.environment=evening?envEve:envDay
  ren.toneMappingExposure=evening?1.16:rain?.98:snow?1.04:1.08
  scene.fog.color.set(snow?0xdce7f2:rain?0x66747e:evening?0xba8d82:flying?0xc4c2bc:0xd6dfe2)
- scene.fog.density=rain?.0092:snow?.0078:flying?.0056:.0046
+ scene.fog.density=rain?.0065:snow?.0055:flying?.0028:.0022
  mats.glass.emissive.set(evening?0xa8642c:0)
  mats.glass.emissiveIntensity=evening?.9:0
  ren.shadowMap.needsUpdate=true
@@ -645,7 +637,7 @@ function sync(){
   $('tip').textContent=t.frozen?'📷 FOTOĞRAF MODU · Sürükle/WASD/Tekerlek ile gez · [O] Devam · [H] Arayüz':t.ejected?'🪂 PARAŞÜT · WASD ile yönlendir · İnişte Yürüyüş moduna geçer!':t.crashed?'R ile yeni uçak  ·  T ile kampüsü onar  ·  Sürükleyip enkazı incele':t.craftIdx===2?'🚁 HELİKOPTER HOVER · Shift Yüksel / F Alçal / WASD Eğil  ·  [U] Araç  ·  [Y] Filo':t.weapon.ccip?'Boşluk / Tık: '+t.weapon.name+' bırak  ·  [9] Kara Delik  ·  [0] İyon  ·  [Y] Filo  ·  [I] Kar':'Boşluk / Tık: '+t.weapon.name+'  ·  1-0 Silah  ·  [Y] Filo  ·  [U] Hangar  ·  [I] Kar  ·  [O] Foto'
  }else{
   document.body.classList.remove('fpv','cinema','frozen')
-  $('tip').textContent=es?.driving?'🚙 ODTÜ 4×4 SÜRÜŞÜ · WASD: Sür · Boşluk: Drift · E: İn':walking?(es?.groundTool===1?'🚀 STINGER · Hedefe bakıp Boşluk / Tık ile güdümlü füze at! · [E] Cip':es?.groundTool===2?'🎯 LAZER İŞARETLEYİCİ · Noktaya nişan alıp Boşluk / Tık ile hava saldırısı çağır!':'WASD ile yürü (Fizik lobisinden Amfi\'ye gir!) · [2] Stinger · [3] Lazer · [E] Cipe Bin'):'Sürükle ve döndür · Çift tıkla · [6] Amfi · 🎨 Hangar · ⚛ Fizik & Hortum'
+  $('tip').textContent=es?.driving?'🚙 ODTÜ 4×4 SÜRÜŞÜ · WASD: Sür · Boşluk: Drift · E: İn':walking?(es?.groundTool===1?'🚀 STINGER · Hedefe bakıp Boşluk / Tık ile güdümlü füze at! · [E] Cip':es?.groundTool===2?'🎯 LAZER İŞARETLEYİCİ · Noktaya nişan alıp Boşluk / Tık ile hava saldırısı çağır!':'WASD ile yürü (Fizik lobisinden Amfi\'ye gir!) · [2] Stinger · [3] Lazer · [E] Cipe Bin'):'Sürükle ve döndür · Çift tıkla · [5] P1 Amfi · [6] Kitaplık · [7] 500m Kampüs · 🎨 Hangar · ⚛ Fizik'
  }
 }
 function setOrbit(t){target.copy(t);sph.setFromVector3(cam.position.clone().sub(target));walking=false;tour=false;sync()}
@@ -655,8 +647,7 @@ function view(i){
  setOrbit(new V(...t));cam.lookAt(target);nav.forEach((b,j)=>b.classList.toggle('on',j==i))
 }
 nav.forEach((b,i)=>b.onclick=()=>view(i))
-function inside(x,z,p){let ok=false;for(let i=1;i<p.length;i++){let [a,b]=p[i-1],[c,d]=p[i];if((b>z)!=(d>z)&&x<(c-a)*(z-b)/(d-b)+a)ok=!ok}return ok}
-function blocked(x,z){return x>34||x< -109||z>112||z< -69||colliders.some(([a,b,c,d])=>x>a-.21&&x<c+.21&&z>b-.21&&z<d+.21)||footprints.some(p=>inside(x,z,p))}
+function blocked(x,z){return x>220||x< -245||z>255||z< -245||colliders.some(([a,b,c,d])=>x>a-.21&&x<c+.21&&z>b-.21&&z<d+.21)||footprints.some(p=>inside(x,z,p))}
 planeSim=createPlaneSim({T,scene,cam,keys,level,airBoxes,airPolys,inside,treeSpots,onStateChange:()=>{sync();syncMenu()},onBlastCars:(pt,sc)=>worldFX?.blastCars(pt,sc),onPullCars:(c,dt)=>worldFX?.pullCars(c,dt),onBlastTopples:(pt,sc)=>extras?.blastTopples(pt,sc),getPhysics:()=>physLab?.phys,onLandWalk:(p,y)=>{
  flying=false;planeSim.setActive(false);applyLight()
  walking=true;tour=false;nav.forEach(b=>b.classList.remove('on'))
@@ -675,6 +666,10 @@ planeSim=createPlaneSim({T,scene,cam,keys,level,airBoxes,airPolys,inside,treeSpo
 worldFX=createWorldFX({T,scene,cam,level,mats,groundMat,pineMat,sky,vfx:planeSim.vfx,playAudio:planeSim.playAudio,onToast:(m,w,d)=>planeSim.showToast(m,w,d)})
 physLab=createPhysicsLab({T,scene,level,vfx:planeSim.vfx,playAudio:planeSim.playAudio,onToast:(m,w,d)=>planeSim.showToast(m,w,d)})
 extras=createExtras({T,scene,cam,level,blocked,vfx:planeSim.vfx,playAudio:planeSim.playAudio,onToast:(m,w,d)=>planeSim.showToast(m,w,d),onCallStrike:pt=>planeSim.callGroundStrike(pt),onFireStinger:(o,d,lk)=>planeSim.fireGroundStinger(o,d,lk),getAirTargets:()=>planeSim.getAirTargets(),getPhysics:()=>physLab.phys})
+living=createLivingCampus({T,scene,level})
+$('labSlide').onclick=()=>fizikInterior.nextSlide()
+$('labMirror').onclick=()=>fizikInterior.rotateMirror()
+$('labVDG').onclick=()=>fizikInterior.triggerVDG()
 
 // --- LAUNCH / 3D HANGAR PROGRESSION SHOP ---
 const mlivs=$('mlivs'),msmks=$('msmks')
@@ -839,14 +834,14 @@ canvas.onpointermove=e=>{
  else{sph.theta-=x;sph.phi=clamp(sph.phi-y,.05,pi-.1)}
 }
 canvas.onpointerup=canvas.onpointercancel=()=>{drag=null;downPt=null;planeSim.setMouseFire(false)}
-canvas.onwheel=e=>{e.preventDefault();if(flying){planeSim.adjustThrottle(-clamp(e.deltaY*.0006,-.12,.12));return}stop();if(walking){step(0,-clamp(e.deltaY*.015,-1.6,1.6))}else sph.radius=clamp(sph.radius*Math.exp(clamp(e.deltaY*.0018,-.6,.6)),.8,154)}
+canvas.onwheel=e=>{e.preventDefault();if(flying){planeSim.adjustThrottle(-clamp(e.deltaY*.0006,-.12,.12));return}stop();if(walking){step(0,-clamp(e.deltaY*.015,-1.6,1.6))}else sph.radius=clamp(sph.radius*Math.exp(clamp(e.deltaY*.0018,-.6,.6)),.8,340)}
 canvas.ondblclick=e=>{
  if(flying)return
  caster.setFromCamera(new T.Vector2(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2),cam)
- let hit=caster.intersectObjects(scene.children,false).find(o=>o.distance<170&&o.object!=sky&&!o.object.isInstancedMesh)
+ let hit=caster.intersectObjects(scene.children,false).find(o=>o.distance<280&&o.object!=sky&&!o.object.isInstancedMesh)
  if(hit)setOrbit(hit.point)
 }
-canvas.ontouchmove=e=>{if(e.touches.length==2&&!walking&&!flying){let [a,b]=e.touches,d=Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);if(pinch)sph.radius=clamp(sph.radius*pinch/d,.8,154);pinch=d}}
+canvas.ontouchmove=e=>{if(e.touches.length==2&&!walking&&!flying){let [a,b]=e.touches,d=Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);if(pinch)sph.radius=clamp(sph.radius*pinch/d,.8,340);pinch=d}}
 canvas.ontouchend=()=>pinch=0
 onkeydown=e=>{if(e.ctrlKey||e.metaKey||inMenu)return;let k=e.code;if(k=='KeyH'&&!e.repeat)$('ui').hidden=!$('ui').hidden
  if(k=='KeyN'&&!e.repeat){worldFX.toggleRain();applyLight();sync();return}
@@ -876,6 +871,11 @@ onkeydown=e=>{if(e.ctrlKey||e.metaKey||inMenu)return;let k=e.code;if(k=='KeyH'&&
   }
   keys[k]=true;return
  }
+ if(!e.repeat&&cam.position.x<-14&&cam.position.x>-28.2&&Math.abs(cam.position.z)<3){
+  if(k=='KeyF'){fizikInterior.nextSlide();return}
+  if(k=='KeyG'){fizikInterior.rotateMirror();return}
+  if(k=='KeyV'){fizikInterior.triggerVDG();return}
+ }
  if(walking&&!e.repeat){
   if(k=='KeyE'){
    const r=extras.toggleDrive(walking,cam.position)
@@ -885,7 +885,7 @@ onkeydown=e=>{if(e.ctrlKey||e.metaKey||inMenu)return;let k=e.code;if(k=='KeyH'&&
   if(k=='Space'){if(extras.fireGround(walking)){e.preventDefault();return}}
   if(/^Digit[1-3]$/.test(k)&&!extras.getState().driving){extras.setGroundTool(+k[5]-1);sync();return}
  }
- if(!walking&&/^Digit[1-6]$/.test(k))view(+k[5]-1)
+ if(!walking&&/^Digit[1-7]$/.test(k))view(+k[5]-1)
  if(/^(Key[WASDQE]|Arrow.*|Space)$/.test(k)){stop();e.preventDefault()}keys[k]=true}
 onkeyup=e=>keys[e.code]=false;onblur=()=>{drag=null;for(let k in keys)keys[k]=false}
 document.querySelectorAll('[data-k]').forEach(b=>{b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys[b.dataset.k]=true};b.onpointerup=b.onpointercancel=()=>keys[b.dataset.k]=false})
@@ -914,6 +914,7 @@ function animate(){
  if(inMenu){
   sky.material.uniforms.uTime.value+=dt
   worldFX.update(dt,false,evening,null,false)
+  living.update(dt,cam.position,false,false,evening,null,false,null)
   planeSim.updateShowcase(dt)
  }else if(flying){
   planeSim.update(dt,!!drag&&moved)
@@ -923,7 +924,9 @@ function animate(){
    worldFX.update(dt*ts,true,evening,t.pos,t.crashed)
    extras.update(dt*ts,false,true,evening,keys)
    physLab.update(dt,(c,d)=>worldFX.pullCars(c,d))
+   living.update(dt*ts,cam.position,false,true,evening,t.pos,physLab.phys.tornadoOn,physLab.phys.tornadoPos)
   }
+  $('labbar').classList.remove('show')
   const ws=worldFX.getState()
   $('stormfx').style.opacity=ws.stormFlash>0.01?String(ws.stormFlash*.82):'0'
   // G-Force Blackout / Redout Vignette!
@@ -1028,6 +1031,11 @@ function animate(){
   worldFX.update(dt*ts,false,evening,null,false)
   extras.update(dt,walking,false,evening,keys)
   physLab.update(dt,(c,d)=>worldFX.pullCars(c,d))
+  living.update(dt*ts,cam.position,walking,false,evening,null,physLab.phys.tornadoOn,physLab.phys.tornadoPos)
+  const labInfo=fizikInterior.update(dt,cam.position,walking)
+  const showLab=labInfo.inLab||(cam.position.x<-14&&cam.position.x>-28.2&&Math.abs(cam.position.z)<3.0)
+  $('labbar').classList.toggle('show',showLab)
+  if(labInfo.inLab)$('tip').textContent=labInfo.hint
   const ws=worldFX.getState(),es=extras.getState()
   $('stormfx').style.opacity=ws.stormFlash>0.01?String(ws.stormFlash*.82):'0'
   $('gforce').style.opacity='0'
