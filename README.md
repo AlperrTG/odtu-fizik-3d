@@ -1,11 +1,12 @@
 # ✈ Fizik Bölümü · 3D Uçuş, Fizik Lab & Kampüs Gezinti Oyunu
 
-**🎮 Tarayıcıdan Hemen Oyna (GitHub Pages):** https://alperrtg.github.io/odtu-fizik-3d/
+**🎮 Tarayıcıdan Hemen Oyna (GitHub Pages):** https://alperrtg.github.io/odtu-fizik-3d/  
+**🤖 AI-Made:** Bu oyun yapay zekâ (AI) ile geliştirilmiş açık kaynaklı bir 3D projedir.
 
 Three.js ile sıfırdan hazırlanmış, hiçbir harici sunucu veya kurulum gerektirmeyen **tek dosyalık (`index.html`) 3D tarayıcı oyunu ve mimari gezinti simülasyonu**.
 
 > **⚠ ÖNEMLİ BİLGİLENDİRME & SORUMLULUK REDDİ**
-> - Bu proje **tamamen kurgusal ve yalnızca eğlence amaçlı** hazırlanmış açık kaynaklı bir 3D oyundur.
+> - Bu proje **yapay zekâ (AI-Made) ile oluşturulmuş, tamamen kurgusal ve yalnızca eğlence amaçlı** açık kaynaklı bir 3D oyundur.
 > - **Gerçek kişi, topluluk veya kurumlarla hiçbir resmi ilgisi, bağlantısı veya temsiliyeti yoktur.**
 > - Herhangi bir kişiye, yapıya veya kuruma **zarar verme amacı kesinlikle taşımaz**; oyun içindeki tüm efektler ve mekanikler yalnızca sanal oyun eğlencesi içindir.
 
